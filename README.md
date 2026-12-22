@@ -123,12 +123,53 @@ this jar (`-DriverName flex-odbc`) or run the test process with
 
 ## Connection string
 
-The sidecar receives the final ODBC connection string from the host. The
-Trino-specific keys are documented in `docs/PLAN.md` §3.3. The minimum is:
+The sidecar receives the final ODBC connection string from the host. Keys are
+case-insensitive; values may be braced (`{...}`) to contain semicolons, with
+`}}` for a literal `}`. Unknown keys are ignored (ODBC client boilerplate such
+as `Driver`, `DSN`, `APP`, `WSID`). The minimum is:
 
 ```text
 Server=trino.example.com;Port=8443;Catalog=hive;Schema=default;UID=user;PWD=secret;SSL=true
 ```
+
+| ODBC key | Trino URL / JDBC property | Notes |
+|---|---|---|
+| `Server`, `Host` | URL host | Required |
+| `Port` | URL port | Default 8080 (443 when SSL is on) |
+| `Catalog` | URL path / `catalog` | Optional default catalog |
+| `Schema` | URL path / `schema` | Optional; requires `Catalog` |
+| `UID`, `User` | `user` | Defaults to `flex-odbc` |
+| `PWD`, `Password` | `password` | Basic auth |
+| `SSL`, `SSLEnabled` | `SSL` | `true`/`false` |
+| `SSLVerification` | `SSLVerification` | `FULL` (default), `CA`, `NONE`; never default `NONE` |
+| `SSLTrustStorePath`, `SSLTrustStorePassword`, `SSLTrustStoreType`, `SSLUseSystemTrustStore` | same names | Server trust |
+| `SSLKeyStorePath`, `SSLKeyStorePassword`, `SSLKeyStoreType`, `SSLUseSystemKeyStore` | same names | Client certificate TLS |
+| `HostnameInCertificate` | `hostnameInCertificate` | |
+| `AccessToken` | `accessToken` | JWT bearer |
+| `ExternalAuthentication` | `externalAuthentication` | Trino browser flow; opt-in only |
+| `KerberosRemoteServiceName`, `KerberosPrincipal`, `KerberosConfigPath`, `KerberosKeytabPath`, `KerberosCredentialCachePath`, `KerberosUseCanonicalHostname`, `KerberosServicePrincipalPattern`, `KerberosDelegation` | same names | Kerberos / integrated auth |
+| `Source` | `source` | |
+| `ClientInfo`, `ClientTags`, `TraceToken` | `clientInfo`, `clientTags`, `traceToken` | |
+| `TimeZone`, `Locale`, `ApplicationNamePrefix` | `timezone`, `locale`, `applicationNamePrefix` | |
+| `Compression`, `DisableCompression` | `disableCompression` | |
+| `QueryMaxLength` | `queryMaxLength` | |
+| `ExtraCredential.<name>` | `extraCredentials` | `name:value,...` |
+| `Roles` | `roles` | `catalog:role,...` |
+| `SessionProperties` | `sessionProperties` | `catalog.prop:value,...` |
+| `ResourceEstimates` | `resourceEstimates` | |
+| `ExtraHeaders` | `extraHeaders` | |
+| `HttpProxy`, `SocksProxy` | `httpProxy`, `socksProxy` | |
+| `ExplicitPrepare` | `explicitPrepare` | |
+| `AssumeLiteralNamesInMetadataCallsForNonConformingClients`, `AssumeLiteralUnderscoreInMetadataCallsForNonConformingClients`, `AssumeNullCatalogMeansCurrentCatalog` | same names | |
+| `Timeout`, `Encoding`, `ValidateConnection`, `DisallowLocalRedirect`, `SqlPath` | same names (lowercase) | |
+| `SqlDialect` | host-consumed | Set to `ansi` in the driver key |
+| `Trusted_Connection`, `Integrated Security` | host-consumed | Host selects integrated auth |
+
+Do **not** put `OAuth2ClientId`, `OAuth2ClientSecret`, `OAuth2TokenEndpoint`,
+`OAuth2Scope`, or other `OAuth2*` keys in the connection string: the host
+rejects sidecar-owned OAuth2 keys with `IM001`. Configure OAuth2 provider
+metadata with the environment variables below; the host acquires the token and
+sends it as `OAuth2Auth.access_token`.
 
 ### OAuth2 provider metadata
 
@@ -215,6 +256,26 @@ dotnet run --project tests\odbc-it -- --url http://localhost:8080
 See [`tests/odbc-it/README.md`](tests/odbc-it/README.md) for options. The
 JUnit integration tests (`TrinoIntegrationTest`, `TrinoGrpcIntegrationTest`)
 run during `mvn verify` when Trino is reachable and skip otherwise.
+
+## Troubleshooting
+
+| Symptom | Likely cause / fix |
+|---|---|
+| Connect fails with `08001` "connection string is missing Server" | The connection string has no `Server`/`Host`; set it in the DSN or connection string. |
+| Connect fails with `HY000` "integrated and certificate authentication require SSL=true" | Add `SSL=true` (or remove `SSL=false`); both families require TLS. |
+| Connect fails with `HY000` "integrated authentication requires KerberosRemoteServiceName" | Add `KerberosRemoteServiceName` (and keytab/ccache/Kerberos settings) to the connection string. |
+| OAuth2 is rejected with `IM001` | OAuth2 provider metadata is not configured or failed validation (check the sidecar stderr warning); set `FLEX_ODBC_TRINO_OAUTH2_ISSUER`, `..._CLIENT_ID`, `..._SCOPE`. |
+| Certificate connect fails with `IM001` | Check the certificate/key paths are absolute sidecar-local paths, the password is right, and the key matches the certificate. `StoreCertificate` thumbprints are not supported; use `CertificateFile`. |
+| `SQLTables` with an empty schema returns schema rows | Deliberate Power BI schema enumeration (`SQLTables(catalog, "", "")`); other empty patterns match only an empty name. |
+| Catalog calls show `row_count` 0 on the first page | Catalog rows stream from Trino; `row_count` becomes exact on the final page. |
+| `{call ...}` or `{guid ...}` returns `HYC00` | Trino has no stored procedures or GUID literal type. |
+| Multi-statement text executes sequentially | The sidecar splits top-level semicolons and serves later results via `SQLMoreResults`. |
+| `mvn` intermittently fails with missing classes under `target\classes` | A concurrent IDE Java build (VS Code JDT LS) is rewriting the output directory; retry or build in a clean checkout. |
+
+## Release
+
+See [`docs/RELEASE.md`](docs/RELEASE.md) for the release checklist and
+`docs/OPEN_QUESTIONS.md` for open product decisions.
 
 ## Packages
 

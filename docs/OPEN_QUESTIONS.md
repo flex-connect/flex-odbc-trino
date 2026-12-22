@@ -54,3 +54,17 @@ can be changed tomorrow without large rework.
    always and `row_count` 0 (unknown) on intermediate pages, exact on the
    final page. Confirm this is acceptable versus materializing the whole
    catalog to know the total up front.
+
+9. **Inherited H2 reference backend.** `H2Backend`, `WireBackend`, the
+   fixture catalogs, `data/`, the H2 dependency, and the sample-specific H2
+   tests are still present as a temporary test-only fixture, so the shaded
+   jar still bundles H2. Should Phase 4 delete them now (larger test/refactor
+   change) or keep them until after Power BI validation?
+
+10. **Release version.** `pom.xml` is still `0.1.0-SNAPSHOT` and the sidecar
+    reports `0.1.0`. What version should the first release use (and should the
+    sidecar's reported `DRIVER_VERSION` match it)?
+
+11. **Power BI Desktop validation.** Not runnable in this environment. Once
+    available, validate Import and DirectQuery against a real Trino catalog
+    and record any catalog/type-info gaps.

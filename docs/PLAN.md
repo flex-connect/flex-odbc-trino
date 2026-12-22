@@ -1,11 +1,13 @@
 # Implementation plan: flex-odbc-trino
 
-Status: **phase 2 implemented** (prepared statements and parameters,
-`describe_param`, catalog functions, `SQLGetTypeInfo`, `SQLGetInfo`
-advertisement, enumeration, attributes, multi-statement batches, and
-`{escape}` handling); phase 3 (auth extensions, cursors, hardening) is next.
-Revised after the first plan review; see §9 for the review findings that
-changed this plan.
+Status: **phases 1–3 implemented** (query path; parameters/catalog/type
+info/enumeration; OAuth2 metadata, Kerberos/integrated and file-based
+certificate auth, diagnostics, and hardening), with phase 4 documentation,
+registration, and release checklist in place. Remaining decisions and
+optional work are tracked in `docs/OPEN_QUESTIONS.md` (certificate store
+source, static cursors, privilege catalogs, H2 fixture removal, release
+version, Power BI validation). Revised after the first plan review; see §9
+for the review findings that changed this plan.
 
 ## 1. Goal and scope
 
@@ -653,7 +655,7 @@ available. The live Trino integration tests (`TrinoIntegrationTest`,
 surface in the meantime, and the harness DLL (`flex-odbc-dev/
 flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 
-### Phase 3 — auth extensions, cursors, hardening
+### Phase 3 — auth extensions, cursors, hardening (implemented except optional items)
 
 - OAuth2 provider metadata (host-driven): implemented via `TrinoOAuth2Config`
   environment variables `FLEX_ODBC_TRINO_OAUTH2_*` (ISSUER, CLIENT_ID, SCOPE,
@@ -692,6 +694,11 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 
 - Finalize README (connection string reference, driver registration,
   troubleshooting), registration script, packaging, release checklist.
+  README, `docs/RELEASE.md`, and `scripts/register-driver.ps1` are in place.
+  Remaining: decide whether to delete the inherited H2 reference backend and
+  fixture catalogs (they are still a temporary test-only fixture and keep H2
+  in the shaded jar), choose the release version, and run the Power BI Desktop
+  Import/DirectQuery validation on a machine with Power BI.
 
 ## 5. Testing strategy
 
