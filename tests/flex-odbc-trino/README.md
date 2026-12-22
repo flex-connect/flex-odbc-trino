@@ -9,7 +9,7 @@ the Power BI simulator. All services are defined in `docker-compose.yml`
 | `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalogs `flex_odbc_test` (schema `dbo`), `memory`, `tpch`, and `tpcds`; used by the Power BI simulator and the default live integration tests |
 | `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `user` / `password` (email `user@example.com`) |
 | `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`user` / `password`, PBKDF2); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
-| `flex-odbc-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
+| `flex-odbc-trino-jwt` | 8444 | `JWT,OAUTH2` | Validates Keycloak bearer tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username`; Web UI uses OAuth2 login via Keycloak (`https://localhost:8444/ui/`); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 | `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 
 All TLS containers use the generated test CA and server certificate for
@@ -34,10 +34,16 @@ in the compose files and JUnit tests; they are not deployment secrets.
 
 ## Keycloak web login for the JWT container
 
-The `trino-jwt` container validates bearer JWTs; it does not run a browser
-login itself. Web login is the Keycloak authorization-code flow using the
-public client `flex-odbc-trino-public` (PKCE S256) and the Keycloak user
-`user` / `password` (email `user@example.com`). The resulting access token has
+The `trino-jwt` container accepts both bearer JWTs and OAuth2 web login:
+`http-server.authentication.type=JWT,OAUTH2` and
+`web-ui.authentication.type=OAUTH2`. Opening `https://localhost:8444/ui/`
+redirects to Keycloak; log in as `user` / `password` (email
+`user@example.com`). The OAuth2 client is `flex-odbc-trino` with secret
+`trino-test-secret`; the redirect URI is
+`https://localhost:8444/oauth2/callback`.
+
+For API/ODBC clients, the Keycloak authorization-code flow using the public
+client `flex-odbc-trino-public` (PKCE S256) yields an access token with
 `preferred_username=user`; Trino's JWT authenticator extracts that principal,
 so `SELECT current_user` returns `user`.
 

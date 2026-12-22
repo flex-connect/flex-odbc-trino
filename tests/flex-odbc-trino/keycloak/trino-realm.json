@@ -15,7 +15,7 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*"],
+      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*", "https://localhost:8444/*", "https://127.0.0.1:8444/*"],
       "webOrigins": ["*"]
     },
     {
@@ -26,7 +26,7 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*"],
+      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*", "https://localhost:8444/*", "https://127.0.0.1:8444/*"],
       "webOrigins": ["*"],
       "attributes": {
         "pkce.code.challenge.method": "S256"
