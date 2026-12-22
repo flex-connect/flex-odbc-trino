@@ -445,10 +445,25 @@ Plan:
   `assumeLiteralUnderscoreInMetadataCallsForNonConformingClients` defaults and
   null-catalog behavior against a real Trino.
 - `SQLGetTypeInfo`: advertise `supports_type_info=true` (after adding the
-  router case) and serve a Trino type catalog (19 columns, `DATA_TYPE`
-  filtering, ODBC 3.x datetime codes 91/92/93, `SQL_ALL_TYPES` returns all,
-  invalid type → `HY004`). Include Trino types and their ODBC mappings from
-  §3.6.
+  router case) and serve the type catalog (19 columns, `DATA_TYPE` filtering,
+  `SQL_ALL_TYPES` returns all, invalid type → `HY004`).
+  - **Use ODBC-standard `DATA_TYPE`/`TYPE_NAME` rows**, consistent with the
+    `type_code`s emitted by `SQLDescribeCol`/`SQLColumns` and with the host's
+    18-row ANSI fallback conventions (`bit`, `smallint`, `integer`, `bigint`,
+    `real`, `double precision`, `decimal`, `char`, `varchar`, `longvarchar`,
+    `varbinary`, `longvarbinary`, `date`, `time`, `timestamp`), so tools built
+    on flex-odbc (e.g. `flex-powerbi-connector`, ODBC Test, Power BI) work
+    out of the box. Include every type the sidecar can emit, including
+    `longvarchar` (-1) and `longvarbinary` (-4) for JSON/ARRAY/MAP/ROW.
+  - **Expose Trino-native names in `LOCAL_TYPE_NAME`** (e.g. `boolean` for
+    `bit`, `double` for `double precision`, `timestamp`/`time with time zone`
+    where relevant) and in per-column `ColumnDetail.type_name`/
+    `local_type_name` (already the Trino type signature such as
+    `varchar(20)`, `decimal(38,10)`, `timestamp(3) with time zone`,
+    `array(integer)`). Do not use Trino-only names as the primary `TYPE_NAME`.
+  - Respect the effective ODBC version from `SQL_ATTR_ODBC_VERSION`: ODBC 3.x
+    reports datetime codes 91/92/93; ODBC 2.x reports 9/10/11 and the 2.x
+    approximate-numeric `COLUMN_SIZE` (24/53).
 - `SQLGetInfo`: answer DBMS-specific InfoTypes (`SQL_DBMS_NAME` = "Trino",
   `SQL_DBMS_VER` from `DatabaseMetaData.getDatabaseProductVersion()`,
   `SQL_DRIVER_NAME`/`VER`, `SQL_IDENTIFIER_QUOTE_CHAR` = `"`,
