@@ -33,6 +33,8 @@ selectable by end users and is removed once the Trino wire layer replaces it
   `-Dflex.odbc.proto.dir=...`). Do not copy the proto into this project.
 - `.claude/rules/wire-protocol.md` and `.claude/rules/odbc-behavior.md` —
   inherited flex-odbc rules.
+- `.claude/rules/model-usage.md` — do not use the Custom Fable model
+  (`@preset/minimax-m4-review[1m]`) unless the user explicitly asks.
 
 ## Build, lint, test
 
