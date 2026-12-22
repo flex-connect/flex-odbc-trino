@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Live auth tests against the local auth stack in {@code tests/trino-auth}:
+ * Live auth tests against the local auth stack in {@code tests/flex-odbc-trino}:
  * password auth on 8443, Keycloak-backed JWT on 8444, and client-certificate
  * auth on 8445. Skipped when the stack is not running.
  */
@@ -48,7 +48,7 @@ class TrinoAuthIntegrationTest {
     @BeforeAll
     static void checkStack() {
         Path root = projectRoot();
-        certs = root.resolve("tests/trino-auth/generated/certs");
+        certs = root.resolve("tests/flex-odbc-trino/generated/certs");
         boolean files = Files.exists(certs.resolve("truststore.p12"))
             && Files.exists(certs.resolve("client.pem"))
             && Files.exists(certs.resolve("client-key.pem"));
@@ -85,7 +85,7 @@ class TrinoAuthIntegrationTest {
     }
 
     private static void requireStack() {
-        Assumptions.assumeTrue(stackAvailable, "auth stack is not running (tests/trino-auth)");
+        Assumptions.assumeTrue(stackAvailable, "auth stack is not running (tests/flex-odbc-trino)");
     }
 
     private record Session(TrinoBackend backend, long id) {

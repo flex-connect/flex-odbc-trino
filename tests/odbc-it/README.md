@@ -41,7 +41,7 @@ to log every DM-to-driver call.
 # build the sidecar jar first
 mvn -B package -DskipTests
 
-dotnet run --project tests\odbc-it -- --url http://localhost:8080
+dotnet run --project tests\odbc-it -- --url http://localhost:8081
 ```
 
 Options:
@@ -54,7 +54,7 @@ Options:
 | `--driver` | `flex-odbc-trino` | driver description |
 | `--jar` | `target\flex-odbc-trino-sidecar.jar` | sidecar jar |
 | `--java` | `java` on `PATH` | `java.exe` (resolved to an absolute path) |
-| `--url` | `http://localhost:8080` | Trino coordinator URL |
+| `--url` | `http://localhost:8081` | Trino coordinator URL |
 | `--catalog` | `memory` | catalog |
 | `--schema` | `default` | schema |
 | `--user` | `test` | Trino user (anonymous login) |

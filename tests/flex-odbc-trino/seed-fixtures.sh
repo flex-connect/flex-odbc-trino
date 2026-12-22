@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Seed flex_odbc_test.dbo.customers and .orders in the anonymous trino-flex
+# Seed flex_odbc_test.dbo.customers and .orders in the anonymous flex-odbc-trino-anon
 # container (port 8081) from the flex-odbc-dev CSV fixtures.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DATA="${FLEX_ODBC_TEST_DATA:-flex-odbc-dev/test-data}"
-URL="${TRINO_FLEX_URL:-http://localhost:8081}"
+URL="${TRINO_ANON_URL:-http://localhost:8081}"
 
 run_sql() {
   local query="$1"

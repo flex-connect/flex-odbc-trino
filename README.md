@@ -268,7 +268,7 @@ in the meantime.
 launches this sidecar in host-launched mode:
 
 ```powershell
-dotnet run --project tests\odbc-it -- --url http://localhost:8080
+dotnet run --project tests\odbc-it -- --url http://localhost:8081
 ```
 
 See [`tests/odbc-it/README.md`](tests/odbc-it/README.md) for options. The
@@ -295,10 +295,12 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 ## Power BI simulator and auth stack
 
 The Power BI replay fixtures live in the sibling `flex-odbc` checkout
-(`tools/client-simulator`). The dedicated anonymous Trino container with the
-fixture catalog `flex_odbc_test.dbo` is `trino-flex` on port 8081; see
-[`tests/trino-auth/README.md`](tests/trino-auth/README.md) for the auth stack
-(password, JWT/Keycloak, certificate) and the simulator command.
+(`tools/client-simulator`). The Compose stack in `tests/flex-odbc-trino`
+provides the anonymous Trino container (`flex-odbc-trino-anon`, port 8081,
+catalog `flex_odbc_test.dbo`) plus the auth containers (password,
+JWT/Keycloak, certificate); see
+[`tests/flex-odbc-trino/README.md`](tests/flex-odbc-trino/README.md) for the
+startup commands and the simulator command.
 
 ## Release
 

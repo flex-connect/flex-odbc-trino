@@ -26,4 +26,4 @@ SQL.LOG
 Thumbs.db
 
 # Auth test stack generated certs and password file
-tests/trino-auth/generated/
+tests/flex-odbc-trino/generated/

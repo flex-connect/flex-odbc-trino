@@ -43,7 +43,7 @@ class TrinoGrpcIntegrationTest {
     static void checkTrino() {
         String url = System.getenv("TRINO_TEST_URL");
         if (url == null || url.isBlank()) {
-            url = System.getProperty("trino.test.url", "http://localhost:8080");
+            url = System.getProperty("trino.test.url", "http://localhost:8081");
         }
         URI uri = URI.create(url);
         host = uri.getHost();

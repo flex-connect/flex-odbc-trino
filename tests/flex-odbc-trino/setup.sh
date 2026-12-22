@@ -53,4 +53,4 @@ with open("generated/passwords.db", "w", encoding="ascii") as handle:
     handle.write(f"alice:{iterations}:{salt.hex()}:{digest.hex()}\n")
 PY
 fi
-echo "generated test certs and passwords.db under tests/trino-auth/generated"
+echo "generated test certs and passwords.db under tests/flex-odbc-trino/generated"

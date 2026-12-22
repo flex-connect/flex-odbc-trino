@@ -690,7 +690,7 @@ internal static class Program
             + "  --driver <name>     driver description (default flex-odbc-trino)\n"
             + "  --jar <path>        sidecar jar (default target\\flex-odbc-trino-sidecar.jar)\n"
             + "  --java <path>       java.exe (default java on PATH)\n"
-            + "  --url <url>         Trino URL (default http://localhost:8080)\n"
+            + "  --url <url>         Trino URL (default http://localhost:8081)\n"
             + "  --catalog <name>    catalog (default memory)\n"
             + "  --schema <name>     schema (default default)\n"
             + "  --user <name>       Trino user (default test)\n"
@@ -705,7 +705,7 @@ internal static class Program
         public string Dsn { get; private set; } = DefaultDsn;
         public string Jar { get; private set; } = DefaultJar();
         public string Java { get; private set; } = "java";
-        public string Url { get; private set; } = "http://localhost:8080";
+        public string Url { get; private set; } = "http://localhost:8081";
         public string Catalog { get; private set; } = "memory";
         public string Schema { get; private set; } = "default";
         public string User { get; private set; } = "test";

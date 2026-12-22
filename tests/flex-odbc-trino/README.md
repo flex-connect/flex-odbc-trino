@@ -1,15 +1,16 @@
-# Trino auth test stack
+# flex-odbc-trino test stack
 
 Local containers used to exercise the sidecar's authentication mapping and
-the Power BI simulator.
+the Power BI simulator. All services are defined in `docker-compose.yml`
+(Compose project `flex-odbc-trino`).
 
 | Container | Host port | Auth | Notes |
 |---|---|---|---|
-| `trino-flex` | 8081 | none | Dedicated anonymous Trino with catalog `flex_odbc_test` (schema `dbo`); used by the Power BI simulator |
-| `flex-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `alice` / `alice-password` |
-| `flex-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`alice` / `alice-password`, PBKDF2) |
-| `flex-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username` |
-| `flex-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)` |
+| `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalog `flex_odbc_test` (schema `dbo`) and `memory`; used by the Power BI simulator and the default live integration tests |
+| `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `alice` / `alice-password` |
+| `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`alice` / `alice-password`, PBKDF2) |
+| `flex-odbc-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username` |
+| `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)` |
 
 All TLS containers use the generated test CA and server certificate for
 `localhost`/`127.0.0.1` and static container IPs `172.30.0.10-13`.
@@ -17,29 +18,19 @@ All TLS containers use the generated test CA and server certificate for
 ## Generate material and start
 
 ```bash
-bash tests/trino-auth/setup.sh
-docker compose -f tests/trino-auth/docker-compose.yml up -d
+bash tests/flex-odbc-trino/setup.sh
+docker compose -f tests/flex-odbc-trino/docker-compose.yml up -d
 # Keycloak imports the realm on first start; wait for its discovery endpoint:
 curl -s http://localhost:8180/realms/trino/.well-known/openid-configuration
 # If trino-jwt started before Keycloak was ready, restart it:
-docker compose -f tests/trino-auth/docker-compose.yml up -d --force-recreate trino-jwt
+docker compose -f tests/flex-odbc-trino/docker-compose.yml up -d --force-recreate trino-jwt
+# Seed the anonymous Trino fixture catalog (flex_odbc_test.dbo):
+bash tests/flex-odbc-trino/seed-fixtures.sh
 ```
 
 Generated certificates, `passwords.db`, and `client.p12` stay under
-`tests/trino-auth/generated/` (gitignored). Test-only credentials appear in
-the compose files and JUnit tests; they are not deployment secrets.
-
-The anonymous `trino-flex` container is started separately (or with the same
-compose file after adding it):
-
-```bash
-docker run -d --name trino-flex --network flex-trino-auth -p 8081:8080 \
-  -v "$(pwd -W)/tests/trino-auth/trino-anon/config.properties:/etc/trino/config.properties:ro" \
-  -v "$(pwd -W)/tests/trino-auth/trino-anon/node.properties:/etc/trino/node.properties:ro" \
-  -v "$(pwd -W)/tests/trino-auth/trino-anon/catalog:/etc/trino/catalog:ro" \
-  trinodb/trino:latest
-bash tests/trino-auth/seed-flex.sh
-```
+`tests/flex-odbc-trino/generated/` (gitignored). Test-only credentials appear
+in the compose files and JUnit tests; they are not deployment secrets.
 
 ## Tests
 
@@ -48,6 +39,13 @@ and is skipped when the stack is not running:
 
 ```powershell
 mvn -B test -Dtest=TrinoAuthIntegrationTest
+```
+
+The live Trino integration tests default to the anonymous container on port
+8081 (`TRINO_TEST_URL` overrides):
+
+```powershell
+mvn -B test -Dtest=TrinoIntegrationTest,TrinoGrpcIntegrationTest
 ```
 
 ## Power BI simulator

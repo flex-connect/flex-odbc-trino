@@ -21,7 +21,7 @@ Use this checklist for a `flex-odbc-trino-sidecar` release.
       `TrinoIntegrationTest` / `TrinoGrpcIntegrationTest` tests run; otherwise
       they skip.
 - [ ] Run the live Trino integration tests explicitly against a supported
-      Trino server (`TRINO_TEST_URL`, default `http://localhost:8080`):
+      Trino server (`TRINO_TEST_URL`, default `http://localhost:8081`):
       query types, paging, parameters/`describe_param`, catalog functions,
       `SQLGetTypeInfo`, `SQLGetInfo` advertisement, enumeration, batches,
       escapes, SQLSTATE/diagnostics, and connection cleanup.

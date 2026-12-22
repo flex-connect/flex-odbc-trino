@@ -1,7 +1,22 @@
+name: flex-odbc-trino
+
 services:
+  trino-anon:
+    image: trinodb/trino:latest
+    container_name: flex-odbc-trino-anon
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./trino-anon/config.properties:/etc/trino/config.properties:ro
+      - ./trino-anon/node.properties:/etc/trino/node.properties:ro
+      - ./trino-anon/catalog:/etc/trino/catalog:ro
+    networks:
+      flex-odbc-trino-net:
+        ipv4_address: 172.30.0.14
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    container_name: flex-trino-keycloak
+    container_name: flex-odbc-trino-keycloak
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -11,12 +26,12 @@ services:
     volumes:
       - ./keycloak/trino-realm.json:/opt/keycloak/data/import/trino-realm.json:ro
     networks:
-      flex-trino-auth-net:
+      flex-odbc-trino-net:
         ipv4_address: 172.30.0.10
 
   trino-basic:
     image: trinodb/trino:latest
-    container_name: flex-trino-basic
+    container_name: flex-odbc-trino-basic
     ports:
       - "8443:8443"
     volumes:
@@ -27,12 +42,12 @@ services:
       - ./generated/passwords.db:/etc/trino/passwords.db:ro
       - ./generated/certs:/etc/trino/certs:ro
     networks:
-      flex-trino-auth-net:
+      flex-odbc-trino-net:
         ipv4_address: 172.30.0.11
 
   trino-jwt:
     image: trinodb/trino:latest
-    container_name: flex-trino-jwt
+    container_name: flex-odbc-trino-jwt
     depends_on:
       - keycloak
     ports:
@@ -43,12 +58,12 @@ services:
       - ./trino-jwt/catalog:/etc/trino/catalog:ro
       - ./generated/certs:/etc/trino/certs:ro
     networks:
-      flex-trino-auth-net:
+      flex-odbc-trino-net:
         ipv4_address: 172.30.0.12
 
   trino-cert:
     image: trinodb/trino:latest
-    container_name: flex-trino-cert
+    container_name: flex-odbc-trino-cert
     ports:
       - "8445:8443"
     volumes:
@@ -57,12 +72,12 @@ services:
       - ./trino-cert/catalog:/etc/trino/catalog:ro
       - ./generated/certs:/etc/trino/certs:ro
     networks:
-      flex-trino-auth-net:
+      flex-odbc-trino-net:
         ipv4_address: 172.30.0.13
 
 networks:
-  flex-trino-auth-net:
-    name: flex-trino-auth-net
+  flex-odbc-trino-net:
+    name: flex-odbc-trino-net
     ipam:
       config:
         - subnet: 172.30.0.0/24

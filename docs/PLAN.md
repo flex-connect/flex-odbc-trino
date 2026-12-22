@@ -701,13 +701,13 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   PEM-to-PKCS#12 keystore files are deleted when the connection closes.
 - Power BI Desktop end-to-end validation (Import and DirectQuery). The
   `flex-odbc` client-simulator fixtures are runnable against a dedicated
-  `flex_odbc_test.dbo` Trino container (`tests/trino-auth`): `power-bi-import`
+  `flex_odbc_test.dbo` Trino container (`tests/flex-odbc-trino`): `power-bi-import`
   (226 PASS, 0 DIFF) and `power-bi-direct-query` (396 PASS, 0 DIFF) pass;
   `power-bi-direct-query-catalog` passes with 13 documented DIFFs (the SQL
   Server capture expects primary/foreign-key rows; Trino exposes none).
   `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` supplies the server/catalog/schema for
   the simulator's fixed `DSN=replay;` connection string.
-- Auth integration stack (`tests/trino-auth`, Keycloak 26 + dedicated
+- Auth integration stack (`tests/flex-odbc-trino`, Keycloak 26 + dedicated
   password/JWT/certificate Trino containers): `TrinoAuthIntegrationTest`
   verifies UID/PWD, bearer and OAuth2 access tokens, PEM/PKCS#12 certificate
   auth, wrong-credential `28000`, and the OAuth2 metadata advertisement.
@@ -737,13 +737,13 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   that returns fake connections/statements/result sets/metadata. Exercise
   `TrinoBackend`/`TrinoStatement` without a server: metadata, result sets,
   errors, cancel, paging, connection cleanup.
-- **Real Trino integration tests**: Docker is available. Use Testcontainers
-  (or a plain `GenericContainer`) with `trinodb/trino:484`, wait for port
-  8080, seed a `memory` catalog with `customers`/`orders` from the CSV
-  fixture. Gate behind a Maven profile (`-Pit`) or an environment variable so
-  `mvn verify` stays fast. Cover: query types, catalog functions, parameters,
-  `describe_param`, cancel, connection cleanup, auth precedence, launch-mode
-  `--launch-material-stdin` end-to-end, log redaction.
+- **Real Trino integration tests**: Docker is available. The Compose stack in
+  `tests/flex-odbc-trino` provides the anonymous Trino container on port 8081
+  (catalog `flex_odbc_test` with `dbo` fixtures and `memory`); the live tests
+  default to `http://localhost:8081` (`TRINO_TEST_URL` overrides). Cover:
+  query types, catalog functions, parameters, `describe_param`, cancel,
+  connection cleanup, auth precedence, launch-mode `--launch-material-stdin`
+  end-to-end, log redaction.
 - **Conformance harness**: `flex-odbc-dev/flex-odbc-test-harness.exe
   --dll flex-odbc-dev/flex_odbc_test.dll --sidecar "java -jar target/flex-odbc-trino-sidecar.jar"`.
   Lifecycle tier and `--queries` against the seeded Trino memory catalog;
@@ -757,7 +757,7 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   via `FLEX_ODBC_ODBCINST_ROOT`. It captures `SQLGetInfo`,
   `SQLGetTypeInfo`, `SQLDescribeCol`, `SQLColAttribute`, `SQLGetData`,
   `SQLTables`, and `SQLColumns` against a live Trino server. Run with
-  `dotnet run --project tests/odbc-it -- --url http://localhost:8080`.
+  `dotnet run --project tests/odbc-it -- --url http://localhost:8081`.
 
 ### Auth testing plan
 
@@ -770,7 +770,7 @@ it implements, and malformed material is `HY000`, rejected credentials
 `28000`, and a missing/unsupported family `IM001`/`HYC00` as appropriate.
 
 **Container matrix** (dedicated Trino containers, one per auth mode, each on
-its own port with a `/v1/info` health check; configs under `tests/trino-auth/`
+its own port with a `/v1/info` health check; configs under `tests/flex-odbc-trino/`
 or `tests/docker/`):
 
 | Mode | Trino container config | Sidecar mapping | Test layers |
@@ -787,7 +787,7 @@ or `tests/docker/`):
 - **Docker containers, not the Trino development server**, are the primary
   vehicle: `trinodb/trino` with per-mode `config.properties`, TLS keystore
   files, password files, JWKS/public keys, and an OIDC provider (Keycloak or
-  a mock) for OAuth2. Use Docker Compose or scripts under `tests/trino-auth/`
+  a mock) for OAuth2. Use Docker Compose or scripts under `tests/flex-odbc-trino/`
   so each mode can be started/stopped on demand; the default anonymous
   container stays the fast path for `mvn verify` and `tests/odbc-it`. Running
   Trino from the `trinodb/trino` source tree is heavier (JDK 21+ build,

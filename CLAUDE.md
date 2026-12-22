@@ -48,7 +48,7 @@ mvn -B package -DskipTests    # jar only
 - `mvn verify` must stay green before handoff.
 - The shaded jar's main class is `dev.flexconnect.odbc.Main`.
 - ODBC integration test tool: `tests/odbc-it` (C#/.NET 10; run with
-  `dotnet run --project tests\odbc-it -- --url http://localhost:8080`). It
+  `dotnet run --project tests\odbc-it -- --url http://localhost:8081`). It
   goes through the Windows ODBC Driver Manager (`odbc32.dll`) with a per-user
   HKCU DSN whose `Driver` path points at the host DLL, and sets the host
   launch config via `FLEX_ODBC_ODBCINST_ROOT`. It captures `SQLGetInfo`,
