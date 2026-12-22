@@ -8,6 +8,7 @@ import dev.flexconnect.odbc.backend.trino.TrinoCatalogReader;
 import dev.flexconnect.odbc.backend.trino.TrinoConnectionString;
 import dev.flexconnect.odbc.backend.trino.TrinoGetInfo;
 import dev.flexconnect.odbc.backend.trino.TrinoListPageReader;
+import dev.flexconnect.odbc.backend.trino.TrinoOAuth2Config;
 import dev.flexconnect.odbc.backend.trino.TrinoPageReader;
 import dev.flexconnect.odbc.backend.trino.TrinoPageSource;
 import dev.flexconnect.odbc.backend.trino.TrinoParameters;
@@ -70,6 +71,7 @@ public final class TrinoBackend implements SidecarBackend {
     private static final String DRIVER_VERSION = "0.1.0";
 
     private final JdbcConnector connector;
+    private final TrinoOAuth2Config oauth2;
     private final Map<Long, ConnectionState> connections = new HashMap<>();
     private final Map<Key, StatementState> statements = new HashMap<>();
     private long nextConnectionId = 1;
@@ -78,12 +80,18 @@ public final class TrinoBackend implements SidecarBackend {
 
     /** Production backend using {@link java.sql.DriverManager}. */
     public TrinoBackend() {
-        this(JdbcConnector.driverManager());
+        this(JdbcConnector.driverManager(), TrinoOAuth2Config.fromEnvironment());
     }
 
     /** Test-injected backend using the supplied JDBC connector. */
     public TrinoBackend(JdbcConnector connector) {
+        this(connector, TrinoOAuth2Config.fromEnvironment());
+    }
+
+    /** Test-injected backend with explicit OAuth2 provider metadata. */
+    public TrinoBackend(JdbcConnector connector, TrinoOAuth2Config oauth2) {
         this.connector = connector;
+        this.oauth2 = oauth2 == null ? TrinoOAuth2Config.disabled() : oauth2;
     }
 
     private static final class ConnectionState {
@@ -157,14 +165,18 @@ public final class TrinoBackend implements SidecarBackend {
 
     @Override
     public AuthConfigResponse authConfig() {
-        return AuthConfigResponse.newBuilder()
+        AuthConfigResponse.Builder reply = AuthConfigResponse.newBuilder()
             .setSuccess(true)
             .setRequired(AuthMethod.AUTH_METHOD_UNSPECIFIED)
             .addMethods(AuthMethod.AUTH_METHOD_ANONYMOUS)
             .addMethods(AuthMethod.AUTH_METHOD_BASIC)
             .addMethods(AuthMethod.AUTH_METHOD_UID_ONLY)
-            .addMethods(AuthMethod.AUTH_METHOD_BEARER)
-            .build();
+            .addMethods(AuthMethod.AUTH_METHOD_BEARER);
+        if (oauth2.enabled()) {
+            reply.addMethods(AuthMethod.AUTH_METHOD_OAUTH2);
+            reply.setOauth2(oauth2.provider());
+        }
+        return reply.build();
     }
 
     @Override

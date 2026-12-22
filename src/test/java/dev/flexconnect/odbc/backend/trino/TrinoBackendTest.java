@@ -272,6 +272,22 @@ class TrinoBackendTest {
     }
 
     @Test
+    void authConfigAdvertisesOAuth2ProviderWhenConfigured() {
+        TrinoOAuth2Config oauth2 = TrinoOAuth2Config.fromMap(java.util.Map.of(
+            "FLEX_ODBC_TRINO_OAUTH2_ISSUER", "https://issuer.example.com",
+            "FLEX_ODBC_TRINO_OAUTH2_CLIENT_ID", "flex-client",
+            "FLEX_ODBC_TRINO_OAUTH2_SCOPE", "openid"));
+        TrinoBackend backend = new TrinoBackend(
+            (url, properties) -> new FakeDb().connection(), oauth2);
+        AuthConfigResponse config = backend.authConfig();
+        assertTrue(config.getSuccess());
+        assertTrue(config.getMethodsList().contains(AuthMethod.AUTH_METHOD_OAUTH2));
+        assertEquals("https://issuer.example.com", config.getOauth2().getIssuer());
+        assertEquals("flex-client", config.getOauth2().getDefaultClientId());
+        assertEquals("openid", config.getOauth2().getDefaultScope());
+    }
+
+    @Test
     void getInfoAnswersTrinoValues() {
         FakeDb db = new FakeDb();
         TrinoBackend backend = backend(db);

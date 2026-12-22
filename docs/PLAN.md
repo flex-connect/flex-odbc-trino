@@ -655,9 +655,16 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 
 ### Phase 3 — auth extensions, cursors, hardening
 
-- OAuth2 provider metadata (host-driven), Kerberos/integrated auth, client
-  certificate TLS (PKCS#12 keystore from PEM). See the auth testing plan in
-  §5 for the container matrix and test layers.
+- OAuth2 provider metadata (host-driven): implemented via `TrinoOAuth2Config`
+  environment variables `FLEX_ODBC_TRINO_OAUTH2_*` (ISSUER, CLIENT_ID, SCOPE,
+  DISCOVERY_URL, AUTHORIZATION_ENDPOINT, TOKEN_ENDPOINT,
+  DEVICE_AUTHORIZATION_ENDPOINT, REDIRECT_URI, FLOWS, DEFAULT_FLOW,
+  CLIENT_AUTH, HTTP_TIMEOUT_MS, INTERACTIVE_TIMEOUT_MS). When configured and
+  valid, `auth_config` lists `OAUTH2` and carries `OAuth2Provider`; an invalid
+  configuration fails closed (OAuth2 is not advertised). `OAuth2Auth.access_token`
+  maps to Trino `accessToken`; `supports_auth_refresh` stays false (Trino JDBC
+  fixes the token at connect).
+- Kerberos/integrated auth and client certificate TLS: next.
 - Optional bounded static cursor/bookmarks if Power BI/Excel needs them.
 - Privilege catalogs via `information_schema` if needed.
 - Performance: page size, fetch behavior, memory bounds, large results.

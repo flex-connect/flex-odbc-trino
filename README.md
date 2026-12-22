@@ -130,6 +130,25 @@ Trino-specific keys are documented in `docs/PLAN.md` §3.3. The minimum is:
 Server=trino.example.com;Port=8443;Catalog=hive;Schema=default;UID=user;PWD=secret;SSL=true
 ```
 
+### OAuth2 provider metadata
+
+The host drives OAuth2 token acquisition from the sidecar's `auth_config`
+reply. Configure the provider out-of-band with environment variables (the
+connection string must not carry `OAuth2*` keys):
+
+```text
+FLEX_ODBC_TRINO_OAUTH2_ISSUER=https://issuer.example.com
+FLEX_ODBC_TRINO_OAUTH2_CLIENT_ID=flex-odbc-trino
+FLEX_ODBC_TRINO_OAUTH2_SCOPE=openid
+# optional: DISCOVERY_URL, AUTHORIZATION_ENDPOINT, TOKEN_ENDPOINT,
+# DEVICE_AUTHORIZATION_ENDPOINT, REDIRECT_URI, FLOWS, DEFAULT_FLOW,
+# CLIENT_AUTH (basic|post), HTTP_TIMEOUT_MS, INTERACTIVE_TIMEOUT_MS
+```
+
+When these variables are absent or invalid, the sidecar does not advertise
+OAuth2. A malformed configuration is logged to stderr (without values) and
+fails closed.
+
 ## Test
 
 ```powershell
