@@ -26,7 +26,7 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*", "https://localhost:8444/*", "https://127.0.0.1:8444/*"],
+      "redirectUris": ["http://127.0.0.1:*/*", "http://localhost:*/*", "https://localhost:8444/*", "https://127.0.0.1:8444/*", "https://oauth.powerbi.com/views/oauthredirect.html"],
       "webOrigins": ["*"],
       "attributes": {
         "pkce.code.challenge.method": "S256"

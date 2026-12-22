@@ -11,6 +11,7 @@ import dev.flexconnect.odbc.proto.GetInfoResponse;
 import dev.flexconnect.odbc.proto.OAuth2Auth;
 import dev.flexconnect.odbc.proto.OperationResponse;
 import dev.flexconnect.odbc.proto.StoreCertificate;
+import java.io.InputStream;
 import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -20,10 +21,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyStore;
 import java.time.Duration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,7 +46,7 @@ class TrinoAuthIntegrationTest {
     private static final int JWT_PORT = 8444;
     private static final int CERT_PORT = 8445;
     private static final String KEYCLOAK_TOKEN_URL =
-        "http://localhost:8180/realms/trino/protocol/openid-connect/token";
+        "https://localhost:8180/realms/trino/protocol/openid-connect/token";
     private static Path certs;
     private static boolean stackAvailable;
 
@@ -128,13 +132,28 @@ class TrinoAuthIntegrationTest {
         assertEquals(1L, result.getPage().getRows(0).getCells(0).getValue().getInteger());
     }
 
+    /** Keycloak serves HTTPS with the generated test CA; trust it for token calls. */
+    private static HttpClient keycloakClient() throws Exception {
+        KeyStore trustStore = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(certs.resolve("truststore.p12"))) {
+            trustStore.load(in, "changeit".toCharArray());
+        }
+        TrustManagerFactory trustManagers =
+            TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trustManagers.init(trustStore);
+        SSLContext sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, trustManagers.getTrustManagers(), null);
+        return HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .sslContext(sslContext)
+            .build();
+    }
+
     private static String keycloakToken(String clientId, String clientSecret) throws Exception {
         String form = "grant_type=client_credentials"
             + "&client_id=" + URLEncoder.encode(clientId, StandardCharsets.UTF_8)
             + "&client_secret=" + URLEncoder.encode(clientSecret, StandardCharsets.UTF_8);
-        HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3))
-            .build();
+        HttpClient client = keycloakClient();
         HttpRequest request = HttpRequest.newBuilder(URI.create(KEYCLOAK_TOKEN_URL))
             .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -156,9 +175,7 @@ class TrinoAuthIntegrationTest {
             + "&username=" + URLEncoder.encode(username, StandardCharsets.UTF_8)
             + "&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8)
             + "&scope=openid";
-        HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3))
-            .build();
+        HttpClient client = keycloakClient();
         HttpRequest request = HttpRequest.newBuilder(URI.create(KEYCLOAK_TOKEN_URL))
             .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -215,7 +232,7 @@ class TrinoAuthIntegrationTest {
             .setOauth2(OAuth2Auth.newBuilder()
                 .setAccessToken(token)
                 .setTokenType("Bearer")
-                .setIssuer("http://localhost:8180/realms/trino"))
+                .setIssuer("https://localhost:8180/realms/trino"))
             .build();
         Session oauthSession = open(tlsConnectionString(JWT_PORT, "service-account-flex-odbc-trino"), oauth2);
         try {

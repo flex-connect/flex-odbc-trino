@@ -7,13 +7,24 @@ the Power BI simulator. All services are defined in `docker-compose.yml`
 | Container | Host port | Auth | Notes |
 |---|---|---|---|
 | `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalogs `flex_odbc_test` (schema `dbo`), `memory`, `tpch`, and `tpcds`; used by the Power BI simulator and the default live integration tests |
-| `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `user` / `password` (email `user@example.com`) |
+| `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino` over HTTPS (`https://localhost:8180`, test CA); client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `user` / `password` (email `user@example.com`) |
 | `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`user` / `password`, PBKDF2); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
-| `flex-odbc-trino-jwt` | 8444 | `JWT,OAUTH2` | Validates Keycloak bearer tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username`; Web UI uses OAuth2 login via Keycloak (`https://localhost:8444/ui/`); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
+| `flex-odbc-trino-jwt` | 8444 | `JWT,OAUTH2` | Validates Keycloak bearer tokens (JWKS from the container network over HTTPS), issuer `https://localhost:8180/realms/trino`, principal `preferred_username`; Web UI uses OAuth2 login via Keycloak (`https://localhost:8444/ui/`); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 | `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 
-All TLS containers use the generated test CA and server certificate for
-`localhost`/`127.0.0.1` and static container IPs `172.30.0.10-13`.
+All TLS containers, including Keycloak, use the generated test CA and server
+certificate for `localhost`/`127.0.0.1` and static container IPs
+`172.30.0.10-13`. Keycloak serves HTTPS only (`--http-enabled=false`) and pins
+its issuer and advertised endpoints to `https://localhost:8180` with
+`KC_HOSTNAME`; `trino-jwt` reaches it over the container network at
+`https://172.30.0.10:8443` and trusts the test CA through
+`JAVA_TOOL_OPTIONS` in `docker-compose.yml`.
+
+Clients that call Keycloak must trust the generated test CA
+(`generated/certs/ca.pem`): the Windows trust store for Power BI Desktop and
+the flex-odbc host OAuth2 engine (rustls-native-certs uses the system store),
+the JVM trust store for Trino (already set in compose), and `get-token.sh`
+(which uses `ca.pem` directly).
 
 ## Generate material and start
 
@@ -21,7 +32,7 @@ All TLS containers use the generated test CA and server certificate for
 bash tests/flex-odbc-trino/setup.sh
 docker compose -f tests/flex-odbc-trino/docker-compose.yml up -d
 # Keycloak imports the realm on first start; wait for its discovery endpoint:
-curl -s http://localhost:8180/realms/trino/.well-known/openid-configuration
+curl -s --cacert tests/flex-odbc-trino/generated/certs/ca.pem https://localhost:8180/realms/trino/.well-known/openid-configuration
 # If trino-jwt started before Keycloak was ready, restart it:
 docker compose -f tests/flex-odbc-trino/docker-compose.yml up -d --force-recreate trino-jwt
 # Seed the anonymous Trino fixture catalog (flex_odbc_test.dbo):
@@ -45,7 +56,10 @@ redirects to Keycloak; log in as `user` / `password` (email
 For API/ODBC clients, the Keycloak authorization-code flow using the public
 client `flex-odbc-trino-public` (PKCE S256) yields an access token with
 `preferred_username=user`; Trino's JWT authenticator extracts that principal,
-so `SELECT current_user` returns `user`.
+so `SELECT current_user` returns `user`. The public client's `redirectUris`
+also include the Power BI custom-connector redirect URI
+`https://oauth.powerbi.com/views/oauthredirect.html`, so the FlexConnect
+Power BI connector's `keycloak-dev` profile can complete the browser login.
 
 Use the helper to open the Keycloak login page and capture the tokens:
 

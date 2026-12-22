@@ -4,25 +4,29 @@
 # callback, exchanges the code, and prints the token response JSON.
 set -euo pipefail
 
-KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
+KEYCLOAK_URL="${KEYCLOAK_URL:-https://localhost:8180}"
 REALM="${REALM:-trino}"
 CLIENT_ID="${CLIENT_ID:-flex-odbc-trino-public}"
 SCOPE="${SCOPE:-openid offline_access}"
 NO_BROWSER="${NO_BROWSER:-0}"
+# Keycloak serves HTTPS with the generated test CA; trust it for the token call.
+CA_FILE="${CA_FILE:-$(cd "$(dirname "$0")" && pwd)/generated/certs/ca.pem}"
 
-python - "$KEYCLOAK_URL" "$REALM" "$CLIENT_ID" "$SCOPE" "$NO_BROWSER" <<'PY'
+python - "$KEYCLOAK_URL" "$REALM" "$CLIENT_ID" "$SCOPE" "$NO_BROWSER" "$CA_FILE" <<'PY'
 import base64
 import hashlib
 import http.server
 import json
 import secrets
+import ssl
 import sys
 import threading
 import urllib.parse
 import urllib.request
 import webbrowser
 
-keycloak_url, realm, client_id, scope, no_browser = sys.argv[1:6]
+keycloak_url, realm, client_id, scope, no_browser, ca_file = sys.argv[1:7]
+ssl_context = ssl.create_default_context(cafile=ca_file)
 base = keycloak_url.rstrip("/")
 auth_endpoint = f"{base}/realms/{realm}/protocol/openid-connect/auth"
 token_endpoint = f"{base}/realms/{realm}/protocol/openid-connect/token"
@@ -109,6 +113,6 @@ request = urllib.request.Request(
     headers={"Content-Type": "application/x-www-form-urlencoded"},
     method="POST",
 )
-with urllib.request.urlopen(request, timeout=30) as response:
+with urllib.request.urlopen(request, timeout=30, context=ssl_context) as response:
     print(response.read().decode("utf-8"))
 PY

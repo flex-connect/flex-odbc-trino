@@ -17,14 +17,27 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     container_name: flex-odbc-trino-keycloak
-    command: ["start-dev", "--import-realm"]
+    command:
+      - start-dev
+      - --import-realm
+      - --http-enabled=false
+      - --https-port=8443
+      - --https-certificate-file=/etc/keycloak/certs/server.pem
+      - --https-certificate-key-file=/etc/keycloak/certs/server-key.pem
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Pin the issuer and the advertised endpoints to the host-facing URL.
+      # The browser reaches Keycloak at https://localhost:8180, while
+      # trino-jwt fetches JWKS and tokens over the container network at
+      # https://172.30.0.10:8443 (the server certificate's SANs cover both
+      # localhost and 172.30.0.10).
+      KC_HOSTNAME: https://localhost:8180
     ports:
-      - "8180:8080"
+      - "8180:8443"
     volumes:
       - ./keycloak/trino-realm.json:/opt/keycloak/data/import/trino-realm.json:ro
+      - ./generated/certs:/etc/keycloak/certs:ro
     networks:
       flex-odbc-trino-net:
         ipv4_address: 172.30.0.10
@@ -50,6 +63,9 @@ services:
     container_name: flex-odbc-trino-jwt
     depends_on:
       - keycloak
+    environment:
+      # Trust the generated test CA for the HTTPS JWKS and token calls to Keycloak.
+      JAVA_TOOL_OPTIONS: "-Djavax.net.ssl.trustStore=/etc/trino/certs/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"
     ports:
       - "8444:8443"
     volumes:
