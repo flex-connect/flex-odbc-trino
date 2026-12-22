@@ -25,9 +25,22 @@ the implementation plan and current status.
 
 ## Status
 
-Framework scaffold only. The gRPC server, router, wire layer, and inherited
-sample tests build and pass; `TrinoBackend` is a skeleton whose `connect` seam
-is not implemented yet. See `docs/PLAN.md` for the phases.
+Phase 1 (Trino connection and query path) is implemented: Trino JDBC connect
+(anonymous, basic, uid-only, bearer/OAuth2 access token), direct and prepared
+execution with real JDBC parameter binding, typed results with `ColumnDetail`,
+`max_rows`/`max_bytes` paging, cancellation, per-call timeout, SQLSTATE
+mapping, `SQLGetInfo`, and connection/statement attributes. The JUnit suite
+(including live Trino 483 integration tests when reachable) and the ODBC
+Driver Manager tool (`tests/odbc-it`) pass.
+
+Not yet implemented (phase 2+): catalog functions (`SQLTables`, `SQLColumns`,
+`SQLPrimaryKeys`, `SQLForeignKeys`, `SQLStatistics`, `SQLSpecialColumns`,
+`SQLProcedures`, `SQLProcedureColumns`, `SQLTablePrivileges`,
+`SQLColumnPrivileges`), `SQLGetTypeInfo` (the host's 18-row fallback is used),
+`SQLDescribeParam`, enumeration, `SQLGetInfo` advertisement, static
+cursors/bookmarks/`SQLSetPos`, output parameters, multi-statement batches,
+OAuth2 provider metadata, Kerberos/integrated and certificate auth, and
+transactions (autocommit ON only). See `docs/PLAN.md` for the phases.
 
 ## Build
 
@@ -99,6 +112,13 @@ applies the ODBC escape rewrites (`{fn ...}`, `{d}`, `{t}`, `{ts}`, `{oj}`,
 
 `scripts/register-driver.ps1` writes the `flex-odbc-trino` key (requires
 elevation; pass `-Apply` to modify the registry).
+
+Note: host 0.1.1 resolves the `flex-odbc` fallback driver key (per-driver key
+resolution is ADR 0032, a later host feature). To use this sidecar with the
+installed 0.1.1 host through the Driver Manager, point the `flex-odbc` key at
+this jar (`-DriverName flex-odbc`) or run the test process with
+`FLEX_ODBC_ODBCINST_ROOT` pointing at an isolated HKCU root (as
+`tests/odbc-it` does).
 
 ## Connection string
 

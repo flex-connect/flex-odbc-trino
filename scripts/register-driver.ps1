@@ -15,6 +15,11 @@ Driver key name. Default: flex-odbc-trino (a distinct key, so the installed
 flex-odbc sample key and its DSNs are not overwritten). Pass -DriverName
 flex-odbc to replace the installed key deliberately.
 
+Note: host 0.1.1 resolves the flex-odbc fallback driver key; per-driver key
+resolution (ADR 0032) is a later host feature. With the 0.1.1 host, use
+-DriverName flex-odbc (or set FLEX_ODBC_ODBCINST_ROOT to an isolated HKCU
+root) for the driver to launch this sidecar.
+
 .PARAMETER JarPath
 Path to flex-odbc-trino-sidecar.jar. Default: target\flex-odbc-trino-sidecar.jar
 relative to the repository root.

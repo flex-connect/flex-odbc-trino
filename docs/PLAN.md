@@ -1,7 +1,8 @@
 # Implementation plan: flex-odbc-trino
 
-Status: **draft for review** (framework scaffold complete; no Trino
-implementation yet). Revised after the first plan review; see §9 for the
+Status: **phase 1 implemented** (Trino connection and query path); phase 2
+(catalog functions, `describe_param`, type info, enumeration, `get_info`
+advertisement) is next. Revised after the first plan review; see §9 for the
 review findings that changed this plan.
 
 ## 1. Goal and scope
