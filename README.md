@@ -1,0 +1,179 @@
+# flex-odbc-trino
+
+A Java **sidecar** for the [flex-odbc](https://github.com/flex-connect/flex-odbc)
+host that connects ODBC applications to **Trino**.
+
+The host (`flex_odbc.dll`, 0.1.1) owns the ODBC C ABI and forwards every
+operation to this process over TLS gRPC (`Sidecar.Call`, protocol version 1).
+This sidecar owns the Trino JDBC connections, statements, result data, catalog
+semantics, and SQLSTATEs. The contract is the
+[sidecar guide](https://github.com/flex-connect/flex-odbc/blob/main/docs/developer/sidecar-guide.md).
+
+The project started from `flex-odbc-dev/samples/java-sample`. The flex-odbc
+developer bundle extracted to `flex-odbc-dev/` (gitignored, unversioned) is
+the single source for the protocol schema (`flex-odbc-dev/proto`), the
+prebuilt conformance harness, mock sidecar, test DLL, fixtures, docs, and
+samples; no Rust toolchain or `../flex-odbc/target` is needed. Extract or
+upgrade it with `scripts/extract-dev-bundle.ps1` before building; override
+the proto path with `-Dflex.odbc.proto.dir=...` if needed. A checkout of the
+flex-odbc repository (sibling `../flex-odbc` locally) is optional reference
+only (extra docs and host source). See
+[`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md`](docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md)
+for the requested developer-bundle changes (no crates/workspace, debug host
+and setup DLLs, README/doc updates). See [`docs/PLAN.md`](docs/PLAN.md) for
+the implementation plan and current status.
+
+## Status
+
+Framework scaffold only. The gRPC server, router, wire layer, and inherited
+sample tests build and pass; `TrinoBackend` is a skeleton whose `connect` seam
+is not implemented yet. See `docs/PLAN.md` for the phases.
+
+## Build
+
+Requires JDK 17 and Maven.
+
+```powershell
+mvn -B verify                 # checkstyle + JUnit + shaded jar
+mvn -B package -DskipTests    # jar only
+# -> target\flex-odbc-trino-sidecar.jar
+```
+
+The shaded jar's main class is `dev.flexconnect.odbc.Main`. It bundles the
+Trino JDBC driver (`io.trino:trino-jdbc:484`), gRPC, and protobuf.
+
+## Run the sidecar
+
+The host is always the gRPC client. In operator-started mode, start the
+sidecar first:
+
+```powershell
+java -jar target\flex-odbc-trino-sidecar.jar `
+  --tls-cert server.pem --tls-key server-key.pem `
+  --client-ca client-ca.pem --bind 127.0.0.1:8443
+```
+
+```text
+flex-odbc-trino-sidecar --tls-cert <PEM> --tls-key <PEM>
+    [--bind <ADDR>] [--client-ca <PEM>] [--token-file <PATH>]
+    [--idle-timeout-ms <N>] [--principal <NAME>]
+flex-odbc-trino-sidecar --launch-material-stdin [--bind <ADDR>]
+    [--idle-timeout-ms <N>] [--principal <NAME>]
+```
+
+- `--tls-cert` and `--tls-key` are required unless `--launch-material-stdin`
+  is used. At least one of `--client-ca` (mutual TLS) or `--token-file`
+  (bearer token) is required; there is no anonymous or plaintext mode.
+- `--launch-material-stdin` reads the certificate chain, private key, and
+  bearer token from stdin (the host's launch-mode payload).
+- `--bind` defaults to `127.0.0.1:8443`; `--idle-timeout-ms` defaults to
+  300000 (`0` disables the idle close).
+- Logs go to stderr only. A successful bind writes
+  `flex-odbc-trino-sidecar: grpc listening on <addr>`.
+- `FLEX_ODBC_TRINO_BACKEND` selects the backend: unset, blank, or `trino` is
+  the Trino backend; anything else is a usage error.
+
+## Driver registration
+
+The host reads configuration only from the `ODBCINST.INI` driver key
+(`HKLM\SOFTWARE\ODBC\ODBCINST.INI\<driver>`, 64-bit view). Register a
+**separate** `flex-odbc-trino` key that uses the same installed
+`flex_odbc.dll` and points at this sidecar; do not reuse or overwrite the
+existing `flex-odbc` key. For host-launched mode the key needs:
+
+```text
+Driver                  = C:\Program Files\flex-odbc\flex_odbc.dll
+ProtocolType            = protobuf
+SidecarLaunchExecutable = C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot\bin\java.exe
+SidecarLaunchArgs       = -jar "C:\path\to\flex-odbc-trino-sidecar.jar"
+SidecarLaunchTimeoutMs  = 30000
+SidecarIdleTimeoutMs    = 300000
+TransportMaxCallMs      = 3600000
+SqlDialect              = ansi
+```
+
+`SqlDialect=ansi` is required: the host's default `tsql` profile rewrites
+`[identifier]` and `TOP`, which are not Trino syntax. The `ansi` profile
+applies the ODBC escape rewrites (`{fn ...}`, `{d}`, `{t}`, `{ts}`, `{oj}`,
+`{interval}`, `{fn CONVERT}`) and leaves Trino SQL alone.
+
+`scripts/register-driver.ps1` writes the `flex-odbc-trino` key (requires
+elevation; pass `-Apply` to modify the registry).
+
+## Connection string
+
+The sidecar receives the final ODBC connection string from the host. The
+Trino-specific keys are documented in `docs/PLAN.md` §3.3. The minimum is:
+
+```text
+Server=trino.example.com;Port=8443;Catalog=hive;Schema=default;UID=user;PWD=secret;SSL=true
+```
+
+## Test
+
+```powershell
+mvn -B verify
+```
+
+The conformance harness, mock sidecar, and test DLL are the prebuilt ones in
+the flex-odbc developer bundle extracted to `flex-odbc-dev/` (no Rust
+toolchain or `../flex-odbc/target` needed). Extract or upgrade it with:
+
+```powershell
+.\scripts\extract-dev-bundle.ps1 -ZipPath "$env:USERPROFILE\Downloads\flex-odbc-0.1.1-dev-x64.zip"
+```
+
+The harness drives the sidecar over TLS:
+
+```powershell
+flex-odbc-dev\flex-odbc-test-harness.exe `
+  --dll flex-odbc-dev\flex_odbc_test.dll `
+  --sidecar "java -jar target\flex-odbc-trino-sidecar.jar"
+```
+
+Use the bundled `flex_odbc_test.dll` for `--dll` + `--sidecar` runs; the
+MSI-installed release `flex_odbc.dll` is for `--dm` runs. The dev bundle's
+`test-data/` is the single fixture source for the harness and the inherited
+H2 tests (`FLEX_ODBC_TEST_DATA` overrides it); there is no local copy.
+
+### ODBC integration test tool
+
+`tests/odbc-it` is a C# (.NET 10) console tool that loads the installed
+`flex_odbc.dll` directly and captures the ODBC surface: `SQLGetInfo`,
+`SQLGetTypeInfo`, `SQLDescribeCol`, `SQLColAttribute`, `SQLGetData`,
+`SQLTables`, and `SQLColumns`. It creates an isolated HKCU driver key via
+`FLEX_ODBC_ODBCINST_ROOT` (the real HKLM `flex-odbc` key is untouched) and
+launches this sidecar in host-launched mode:
+
+```powershell
+dotnet run --project tests\odbc-it -- --url http://localhost:8080
+```
+
+See [`tests/odbc-it/README.md`](tests/odbc-it/README.md) for options. The
+JUnit integration tests (`TrinoIntegrationTest`, `TrinoGrpcIntegrationTest`)
+run during `mvn verify` when Trino is reachable and skip otherwise.
+
+## Packages
+
+```text
+Main -> server -> controller -> backend -> model
+                                  |          |
+                                  +-> view --+-> Trino JDBC
+```
+
+- `Main` (`dev.flexconnect.odbc`) — composition root.
+- `server` — TLS listener, per-channel session, auth, cancel interception,
+  launch material, idle close, authorization hook.
+- `controller` — request router and environment/connection/statement handlers.
+- `view` — protobuf `Result`/`Page`/`Row`/`Cell` projection and response
+  factories.
+- `backend` — `SidecarBackend`, `WireBackend`, `TrinoBackend`, the seam
+  interfaces, and the inherited `H2Backend` reference backend.
+- `model` — protobuf-free domain types (columns, cells, pages, cursors,
+  decimals, dates/times).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the licenses of
+bundled third-party dependencies.

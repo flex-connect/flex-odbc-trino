@@ -1,0 +1,26 @@
+# Maven build output
+target/
+
+# Extracted flex-odbc developer bundle (binaries, fixtures, sample sources)
+flex-odbc-dev/
+
+# .NET build output for the ODBC integration test tool
+tests/odbc-it/bin/
+tests/odbc-it/obj/
+
+# Local TLS material, tokens, and DSN/connection-string scratch files
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.env
+SQL.LOG
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
