@@ -58,6 +58,7 @@ Options:
 | `--catalog` | `memory` | catalog |
 | `--schema` | `default` | schema |
 | `--user` | `test` | Trino user (anonymous login) |
+| `--dsn-key-file` | none | file of extra DSN `KEY=VALUE` lines (for example `PWD`, `AccessToken`, `SSL`, `SSLTrustStorePath`) |
 | `--registry-root` | `Software\FlexOdbcTrinoIt\ODBC\ODBCINST.INI` | HKCU root for the host launch config via `FLEX_ODBC_ODBCINST_ROOT` |
 | `--keep-registry` | off | keep the HKCU test DSN and driver entries |
 | `--help` | | print usage |

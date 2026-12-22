@@ -601,7 +601,7 @@ class TrinoIntegrationTest {
         try {
             OperationResponse first = session.backend().execDirect(
                 session.id(), 1,
-                "SELECT customer_id FROM memory.default.customers ORDER BY customer_id",
+                "SELECT x FROM (VALUES (1), (2), (3), (4), (5)) AS t(x) ORDER BY x",
                 List.of(), 2, 0, true, 4);
             assertTrue(first.getSuccess(), first.getErrorMessage());
             assertEquals(2, first.getPage().getRowsCount());

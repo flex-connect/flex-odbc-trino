@@ -129,6 +129,27 @@ internal static class Program
             dsnKey.SetValue("Catalog", options.Catalog, RegistryValueKind.String);
             dsnKey.SetValue("Schema", options.Schema, RegistryValueKind.String);
             dsnKey.SetValue("UID", options.User, RegistryValueKind.String);
+            if (!string.IsNullOrWhiteSpace(options.DsnKeyFile))
+            {
+                foreach (string line in File.ReadAllLines(options.DsnKeyFile))
+                {
+                    string trimmed = line.Trim();
+                    if (trimmed.Length == 0 || trimmed.StartsWith("#", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+                    int equals = trimmed.IndexOf('=');
+                    if (equals <= 0)
+                    {
+                        throw new ArgumentException(
+                            $"invalid line in {options.DsnKeyFile}: {trimmed}");
+                    }
+                    dsnKey.SetValue(
+                        trimmed[..equals].Trim(),
+                        trimmed[(equals + 1)..].Trim(),
+                        RegistryValueKind.String);
+                }
+            }
         }
         using (RegistryKey sources = Registry.CurrentUser.CreateSubKey(
             DsnKeyRoot + "\\ODBC Data Sources", writable: true)
@@ -673,6 +694,7 @@ internal static class Program
             + "  --catalog <name>    catalog (default memory)\n"
             + "  --schema <name>     schema (default default)\n"
             + "  --user <name>       Trino user (default test)\n"
+            + "  --dsn-key-file <p>  file of extra DSN KEY=VALUE lines (for example PWD, SSL)\n"
             + "  --registry-root <p> HKCU root for the host launch config via FLEX_ODBC_ODBCINST_ROOT\n"
             + "                      (default Software\\FlexOdbcTrinoIt\\ODBC\\ODBCINST.INI)\n"
             + "  --keep-registry     keep the HKCU test DSN and driver key\n"
@@ -689,6 +711,7 @@ internal static class Program
         public string User { get; private set; } = "test";
         public string Driver { get; private set; } = DefaultDriver;
         public string RegistryRoot { get; private set; } = DefaultRegistryRoot;
+        public string DsnKeyFile { get; private set; } = "";
         public bool KeepRegistry { get; private set; }
         public bool Help { get; private set; }
 
@@ -764,6 +787,7 @@ internal static class Program
                     case "--schema":
                     case "--user":
                     case "--driver":
+                    case "--dsn-key-file":
                     case "--registry-root":
                         if (index + 1 >= args.Length)
                         {
@@ -782,6 +806,7 @@ internal static class Program
                             case "--schema": options.Schema = value; break;
                             case "--user": options.User = value; break;
                             case "--driver": options.Driver = value; break;
+                            case "--dsn-key-file": options.DsnKeyFile = value; break;
                             case "--registry-root": options.RegistryRoot = value; break;
                         }
                         index += 2;
