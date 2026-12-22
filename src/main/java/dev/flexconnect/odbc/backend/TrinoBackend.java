@@ -149,8 +149,8 @@ public final class TrinoBackend implements SidecarBackend {
             .setSupportsSetPos(false)
             .setSupportsOutputParameters(false)
             .setSupportsAuthRefresh(false)
-            .setSupportsIntegratedAuth(false)
-            .setSupportsCertificateAuth(false)
+            .setSupportsIntegratedAuth(true)
+            .setSupportsCertificateAuth(true)
             .setSupportsEnumeration(true)
             .setSupportsWideDecimal(true)
             .setSupportsRawSql(false)
@@ -171,7 +171,9 @@ public final class TrinoBackend implements SidecarBackend {
             .addMethods(AuthMethod.AUTH_METHOD_ANONYMOUS)
             .addMethods(AuthMethod.AUTH_METHOD_BASIC)
             .addMethods(AuthMethod.AUTH_METHOD_UID_ONLY)
-            .addMethods(AuthMethod.AUTH_METHOD_BEARER);
+            .addMethods(AuthMethod.AUTH_METHOD_BEARER)
+            .addMethods(AuthMethod.AUTH_METHOD_INTEGRATED)
+            .addMethods(AuthMethod.AUTH_METHOD_CERTIFICATE);
         if (oauth2.enabled()) {
             reply.addMethods(AuthMethod.AUTH_METHOD_OAUTH2);
             reply.setOauth2(oauth2.provider());

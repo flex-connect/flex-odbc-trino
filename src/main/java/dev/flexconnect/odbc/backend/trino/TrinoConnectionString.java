@@ -106,8 +106,17 @@ public final class TrinoConnectionString {
         if (host == null) {
             throw new BackendException("08001", "connection string is missing Server");
         }
+        boolean requiresTls = auth != null
+            && (auth.getKindCase() == AuthMaterial.KindCase.INTEGRATED
+                || auth.getKindCase() == AuthMaterial.KindCase.CERTIFICATE);
         boolean ssl = parseBoolean(
-            firstNonEmpty(values.get("SSL"), values.get("SSLEnabled")), false, "SSL");
+            firstNonEmpty(values.get("SSL"), values.get("SSLEnabled")),
+            requiresTls,
+            "SSL");
+        if (requiresTls && !ssl) {
+            throw new BackendException(
+                "HY000", "integrated and certificate authentication require SSL=true");
+        }
         int port = parsePort(values.get("Port"), ssl ? DEFAULT_SSL_PORT : DEFAULT_PORT);
         String catalog = trimToNull(values.get("Catalog"));
         String schema = trimToNull(values.get("Schema"));
@@ -149,11 +158,18 @@ public final class TrinoConnectionString {
                     throw new BackendException(
                         "28000", "Trino does not support API key authentication");
                 case INTEGRATED:
-                    throw new BackendException(
-                        "28000", "integrated authentication is not supported yet");
+                    if (trimToNull(values.get("KerberosRemoteServiceName")) == null) {
+                        throw new BackendException(
+                            "HY000",
+                            "integrated authentication requires KerberosRemoteServiceName");
+                    }
+                    password = null;
+                    accessToken = null;
+                    break;
                 case CERTIFICATE:
-                    throw new BackendException(
-                        "28000", "certificate authentication is not supported yet");
+                    password = null;
+                    accessToken = null;
+                    break;
                 case KIND_NOT_SET:
                 default:
                     throw new BackendException("HY000", "auth material carries no kind");
@@ -221,6 +237,10 @@ public final class TrinoConnectionString {
         copy(values, properties, "ValidateConnection", "validateConnection");
         copy(values, properties, "DisallowLocalRedirect", "disallowLocalRedirect");
         copy(values, properties, "SqlPath", "sqlPath");
+
+        if (auth != null && auth.getKindCase() == AuthMaterial.KindCase.CERTIFICATE) {
+            TrinoCertificateAuth.apply(auth.getCertificate(), properties);
+        }
 
         String compression = trimToNull(values.get("Compression"));
         String disableCompression = trimToNull(values.get("DisableCompression"));

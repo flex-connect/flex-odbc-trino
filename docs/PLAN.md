@@ -664,7 +664,20 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   configuration fails closed (OAuth2 is not advertised). `OAuth2Auth.access_token`
   maps to Trino `accessToken`; `supports_auth_refresh` stays false (Trino JDBC
   fixes the token at connect).
-- Kerberos/integrated auth and client certificate TLS: next.
+- Kerberos/integrated auth: `IntegratedAuth` maps to Trino JDBC's Kerberos
+  properties from the connection string (`KerberosRemoteServiceName` is
+  required; `SSL=true` is required/defaulted; `allow_ui` is not used because
+  Trino JDBC runs JGSS rather than SSPI). Advertised as `INTEGRATED` and
+  `supports_integrated_auth=true`.
+- Client certificate TLS: `FileCertificate` accepts a PKCS#12 container
+  (used directly) or a PEM chain plus optional PEM key (combined or separate;
+  unencrypted PKCS#8/PKCS#1/SEC1 or password-encrypted PKCS#8). PEM material
+  is packaged into a short-lived PKCS#12 file for Trino JDBC
+  (`SSLKeyStorePath`/`SSLKeyStorePassword`/`SSLKeyStoreType=PKCS12`).
+  `StoreCertificate` returns `IM001` because Trino JDBC needs an exportable
+  keystore and the Windows CNG store path keeps non-exportable keys.
+  Advertised as `CERTIFICATE` and `supports_certificate_auth=true` (see
+  `docs/OPEN_QUESTIONS.md`).
 - Optional bounded static cursor/bookmarks if Power BI/Excel needs them.
 - Privilege catalogs via `information_schema` if needed.
 - Performance: page size, fetch behavior, memory bounds, large results.

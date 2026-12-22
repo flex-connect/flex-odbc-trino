@@ -237,8 +237,8 @@ class TrinoBackendTest {
         assertFalse(hello.getSupportsSetPos());
         assertFalse(hello.getSupportsOutputParameters());
         assertFalse(hello.getSupportsAuthRefresh());
-        assertFalse(hello.getSupportsIntegratedAuth());
-        assertFalse(hello.getSupportsCertificateAuth());
+        assertTrue(hello.getSupportsIntegratedAuth());
+        assertTrue(hello.getSupportsCertificateAuth());
         assertTrue(hello.getSupportsEnumeration());
         assertFalse(hello.getSupportsRawSql());
         assertTrue(hello.getSupportsTypeInfo());
@@ -267,7 +267,9 @@ class TrinoBackendTest {
                 AuthMethod.AUTH_METHOD_ANONYMOUS,
                 AuthMethod.AUTH_METHOD_BASIC,
                 AuthMethod.AUTH_METHOD_UID_ONLY,
-                AuthMethod.AUTH_METHOD_BEARER),
+                AuthMethod.AUTH_METHOD_BEARER,
+                AuthMethod.AUTH_METHOD_INTEGRATED,
+                AuthMethod.AUTH_METHOD_CERTIFICATE),
             config.getMethodsList());
     }
 

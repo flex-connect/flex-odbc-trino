@@ -149,6 +149,21 @@ When these variables are absent or invalid, the sidecar does not advertise
 OAuth2. A malformed configuration is logged to stderr (without values) and
 fails closed.
 
+### Integrated and certificate authentication
+
+- **Integrated (Kerberos):** the sidecar maps `IntegratedAuth` to Trino JDBC's
+  Kerberos properties from the connection string. `KerberosRemoteServiceName`
+  is required; `SSL=true` is required (and defaults to true for this family).
+  Example:
+  `Server=trino.example.com;KerberosRemoteServiceName=trino;KerberosPrincipal=user@EXAMPLE.COM;SSL=true`.
+- **Certificate:** `CertificateFile` may be a PKCS#12 container (with
+  `CertificatePassword` when encrypted) or a PEM chain with a separate or
+  combined PEM private key (`CertificateKeyFile`, optional). PEM keys may be
+  unencrypted (PKCS#8/PKCS#1/SEC1) or encrypted PKCS#8. PEM material is
+  converted to a temporary PKCS#12 keystore for the Trino JDBC driver. Windows
+  certificate-store thumbprints (`StoreCertificate`) are not supported and
+  return `IM001`.
+
 ## Test
 
 ```powershell
