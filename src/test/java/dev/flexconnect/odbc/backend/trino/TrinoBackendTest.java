@@ -280,9 +280,9 @@ class TrinoBackendTest {
     @Test
     void authConfigAdvertisesOAuth2ProviderWhenConfigured() {
         TrinoOAuth2Config oauth2 = TrinoOAuth2Config.fromMap(java.util.Map.of(
-            "FLEX_ODBC_TRINO_OAUTH2_ISSUER", "https://issuer.example.com",
-            "FLEX_ODBC_TRINO_OAUTH2_CLIENT_ID", "flex-client",
-            "FLEX_ODBC_TRINO_OAUTH2_SCOPE", "openid"));
+            "oauth2.issuer", "https://issuer.example.com",
+            "oauth2ClientId", "flex-client",
+            "oauth2Scope", "openid"));
         TrinoBackend backend = new TrinoBackend(
             (url, properties) -> new FakeDb().connection(), oauth2);
         AuthConfigResponse config = backend.authConfig();

@@ -275,9 +275,9 @@ class TrinoAuthIntegrationTest {
     @Test
     void oauth2ProviderMetadataFromKeycloakIssuerIsAdvertised() {
         TrinoOAuth2Config config = TrinoOAuth2Config.fromMap(java.util.Map.of(
-            "FLEX_ODBC_TRINO_OAUTH2_ISSUER", "https://localhost:8180/realms/trino",
-            "FLEX_ODBC_TRINO_OAUTH2_CLIENT_ID", "flex-odbc-trino",
-            "FLEX_ODBC_TRINO_OAUTH2_SCOPE", "openid"));
+            "oauth2.issuer", "https://localhost:8180/realms/trino",
+            "oauth2ClientId", "flex-odbc-trino",
+            "oauth2Scope", "openid"));
         assertTrue(config.enabled(), String.valueOf(config.error()));
         TrinoBackend backend = new TrinoBackend(
             (url, properties) -> {

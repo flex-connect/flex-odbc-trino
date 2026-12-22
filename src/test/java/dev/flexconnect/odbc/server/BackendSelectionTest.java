@@ -8,7 +8,10 @@ import dev.flexconnect.odbc.proto.Request;
 import dev.flexconnect.odbc.proto.Response;
 import dev.flexconnect.odbc.server.GrpcSession.SessionFactory;
 import dev.flexconnect.odbc.server.GrpcSession.SessionHandler;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -85,6 +88,17 @@ class BackendSelectionTest {
         assertThrows(
             GrpcOptions.GrpcUsageException.class,
             () -> GrpcOptions.sessionFactory("bogus"));
+    }
+
+    @Test
+    void configFileIsLoadedByTheFactory(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("trino.properties");
+        Files.writeString(file, "SSL=true\n");
+        assertNotNull(GrpcOptions.sessionFactory("trino", file));
+        GrpcOptions.GrpcUsageException error = assertThrows(
+            GrpcOptions.GrpcUsageException.class,
+            () -> GrpcOptions.sessionFactory("trino", dir.resolve("missing.properties")));
+        assertTrue(error.getMessage().contains("missing.properties"), error.getMessage());
     }
 
     private static Response call(SessionHandler session, Request request) {

@@ -37,9 +37,9 @@ Use this checklist for a `flex-odbc-trino-sidecar` release.
       merged.
 - [ ] Smoke-test with the bundled host test DLL:
       `flex-odbc-dev/flex-odbc-test-harness.exe --dll flex-odbc-dev/flex_odbc_test.dll --sidecar "java -jar target/flex-odbc-trino-sidecar.jar"`
-      once the harness supports configurable connection strings
-      (`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5). Until then, use the
-      JUnit gRPC/Trino integration tests as the sidecar smoke test.
+      once the harness supports configurable connection strings (requested
+      from flex-odbc). Until then, use the JUnit gRPC/Trino integration tests
+      as the sidecar smoke test.
 - [ ] Through the ODBC Driver Manager (optional, when a debug host DLL and
       `dm-proxy` are available): run `tests/odbc-it` and capture `SQLGetInfo`,
       `SQLGetTypeInfo`, `SQLDescribeCol`, `SQLColAttribute`, `SQLGetData`,

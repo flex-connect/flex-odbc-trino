@@ -363,6 +363,20 @@ final class GrpcServerTest {
     }
 
     @Test
+    void configFlagIsParsed() {
+        GrpcOptions.Options parsed = GrpcOptions.parse(new String[] {
+            "--tls-cert", "cert.pem", "--tls-key", "key.pem",
+            "--token-file", "token", "--config", "trino.properties",
+        });
+        assertEquals("trino.properties", parsed.config().toString());
+        assertThrows(GrpcUsageException.class,
+            () -> GrpcOptions.parse(new String[] {
+                "--tls-cert", "cert.pem", "--tls-key", "key.pem",
+                "--token-file", "token", "--config",
+            }));
+    }
+
+    @Test
     void oversizeRequestIsRejectedBeforeDispatch() throws Exception {
         // Pin the literal so lowering the constant cannot make this pass.
         assertEquals(64 * 1024 * 1024, GrpcConfig.MAX_MESSAGE_SIZE);

@@ -168,6 +168,68 @@ class TrinoConnectionStringTest {
     }
 
     @Test
+    void sidecarDefaultsFillMissingKeysAndClientOverrides() throws Exception {
+        java.util.Map<String, String> defaults = java.util.Map.of(
+            "SSL", "true",
+            "SSLTrustStorePath", "C:\\certs\\truststore.p12",
+            "SSLTrustStorePassword", "changeit",
+            "SSLTrustStoreType", "PKCS12");
+        TrinoConnectionString.Config config = TrinoConnectionString.buildWithDefaults(
+            "Server=host;Port=8443", null, defaults);
+        assertEquals("jdbc:trino://host:8443", config.url());
+        assertEquals("true", config.properties().getProperty("SSL"));
+        assertEquals("C:\\certs\\truststore.p12",
+            config.properties().getProperty("SSLTrustStorePath"));
+        assertEquals("changeit", config.properties().getProperty("SSLTrustStorePassword"));
+        assertEquals("PKCS12", config.properties().getProperty("SSLTrustStoreType"));
+
+        // Explicit connection-string keys win over sidecar defaults.
+        config = TrinoConnectionString.buildWithDefaults(
+            "Server=host;Port=8443;SSL=false;SSLTrustStorePath=C:\\other.p12",
+            null, defaults);
+        assertNull(config.properties().getProperty("SSL"));
+        assertEquals("C:\\other.p12", config.properties().getProperty("SSLTrustStorePath"));
+    }
+
+    @Test
+    void sidecarSslDefaultSelectsHttpsPortAndClientFalseOverrides() throws Exception {
+        TrinoConnectionString.Config config = TrinoConnectionString.buildWithDefaults(
+            "Server=host;SessionUser=alice;SqlPath=system.runtime",
+            null,
+            java.util.Map.of("SSL", "true"));
+        assertEquals("jdbc:trino://host:443", config.url());
+        assertEquals("true", config.properties().getProperty("SSL"));
+        assertEquals("alice", config.properties().getProperty("sessionUser"));
+        assertEquals("system.runtime", config.properties().getProperty("path"));
+
+        config = TrinoConnectionString.buildWithDefaults(
+            "Server=host;SSL=false", null, java.util.Map.of("SSL", "true"));
+        assertEquals("jdbc:trino://host:8080", config.url());
+        assertNull(config.properties().getProperty("SSL"));
+    }
+
+    @Test
+    void dsnValuesOverrideSidecarDefaults() throws Exception {
+        java.util.Map<String, String> dsn = java.util.Map.of(
+            "Server", "localhost",
+            "Port", "8081",
+            "SSL", "false");
+        TrinoConnectionString.Config config = TrinoConnectionString.build(
+            "DRIVER={flex-odbc};DSN=trino;",
+            null,
+            java.util.Map.of(),
+            name -> "trino".equals(name) ? dsn : java.util.Map.of(),
+            name -> java.util.Map.of(),
+            java.util.Map.of(
+                "SSL", "true",
+                "SSLTrustStorePath", "C:\\certs\\truststore.p12"));
+        assertEquals("jdbc:trino://localhost:8081", config.url());
+        assertNull(config.properties().getProperty("SSL"));
+        assertEquals("C:\\certs\\truststore.p12",
+            config.properties().getProperty("SSLTrustStorePath"));
+    }
+
+    @Test
     void rejectsSchemaWithoutCatalog() {
         BackendException error = assertThrows(
             BackendException.class,

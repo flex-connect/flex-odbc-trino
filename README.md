@@ -17,10 +17,7 @@ samples; no Rust toolchain or `../flex-odbc/target` is needed. Extract or
 upgrade it with `scripts/extract-dev-bundle.ps1` before building; override
 the proto path with `-Dflex.odbc.proto.dir=...` if needed. A checkout of the
 flex-odbc repository (sibling `../flex-odbc` locally) is optional reference
-only (extra docs and host source). See
-[`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md`](docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md)
-for the requested developer-bundle changes (no crates/workspace, debug host
-and setup DLLs, README/doc updates). See [`docs/PLAN.md`](docs/PLAN.md) for
+only (extra docs and host source). See [`docs/PLAN.md`](docs/PLAN.md) for
 the implementation plan and current status.
 
 ## Status
@@ -70,9 +67,9 @@ java -jar target\flex-odbc-trino-sidecar.jar `
 ```text
 flex-odbc-trino-sidecar --tls-cert <PEM> --tls-key <PEM>
     [--bind <ADDR>] [--client-ca <PEM>] [--token-file <PATH>]
-    [--idle-timeout-ms <N>] [--principal <NAME>]
+    [--idle-timeout-ms <N>] [--principal <NAME>] [--config <FILE>]
 flex-odbc-trino-sidecar --launch-material-stdin [--bind <ADDR>]
-    [--idle-timeout-ms <N>] [--principal <NAME>]
+    [--idle-timeout-ms <N>] [--principal <NAME>] [--config <FILE>]
 ```
 
 - `--tls-cert` and `--tls-key` are required unless `--launch-material-stdin`
@@ -82,10 +79,65 @@ flex-odbc-trino-sidecar --launch-material-stdin [--bind <ADDR>]
   bearer token from stdin (the host's launch-mode payload).
 - `--bind` defaults to `127.0.0.1:8443`; `--idle-timeout-ms` defaults to
   300000 (`0` disables the idle close).
+- `--config` names the optional sidecar properties file (see below). In
+  host-launched mode pass it through `SidecarLaunchArgs`, for example
+  `SidecarLaunchArgs = -jar "C:\path\to\flex-odbc-trino-sidecar.jar" --config "C:\ProgramData\flex-odbc\trino.properties"`.
 - Logs go to stderr only. A successful bind writes
   `flex-odbc-trino-sidecar: grpc listening on <addr>`.
 - `FLEX_ODBC_TRINO_BACKEND` selects the backend: unset, blank, or `trino` is
   the Trino backend; anything else is a usage error.
+
+### Sidecar configuration file
+
+The optional `--config` file holds deployment-wide Trino JDBC settings and
+OAuth2 provider metadata. It is a `key=value` file: blank lines and lines
+starting with `#` or `!` are ignored, values are literal (no backslash
+escapes, so Windows paths work as written), and keys are the exact,
+case-sensitive Trino JDBC property names (see the
+[Trino JDBC documentation](https://trino.io/docs/current/client/jdbc.html)).
+An unknown key or a wrong-case key is a startup error.
+
+```properties
+# Trino JDBC defaults (client connection-string and DSN values override)
+SSL=true
+SSLTrustStorePath=C:\ProgramData\flex-odbc\certs\truststore.p12
+SSLTrustStorePassword=changeit
+SSLTrustStoreType=PKCS12
+
+# Host-driven OAuth2 provider metadata
+oauth2.issuer=https://localhost:8180/realms/trino
+oauth2ClientId=flex-odbc-trino
+oauth2Scope=openid
+```
+
+- Keys without an `oauth2` prefix are Trino JDBC connection defaults
+  (`SSL`, `SSLTrustStorePath`, `SSLTrustStorePassword`, `SSLTrustStoreType`,
+  `SSLUseSystemTrustStore`, `SSLVerification`, `SSLKeyStore*`,
+  `hostnameInCertificate`, `httpProxy`, `socksProxy`, `sessionUser`, `roles`,
+  `sessionProperties`, `extraCredentials`, `path`, and so on). They fill
+  properties missing from the application connection string and the DSN;
+  explicit connection-string and DSN values win.
+- OAuth2 provider metadata uses the sidecar-level `oauth2.*` keys with the
+  OAuth2/OIDC standard snake_case names: `oauth2.issuer`,
+  `oauth2.discovery_url`, `oauth2.authorization_endpoint`,
+  `oauth2.token_endpoint`, `oauth2.device_authorization_endpoint`,
+  `oauth2.redirect_uri`, `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`,
+  `oauth2.default_flow`, `oauth2.client_auth`, `oauth2.http_timeout_ms`, and
+  `oauth2.interactive_timeout_ms`. The Trino JDBC property names
+  `oauth2ClientId`, `oauth2Scope`, and `oauth2TokenEndpoint` override the
+  corresponding `oauth2.client_id`, `oauth2.scope`, and
+  `oauth2.token_endpoint` values. `oauth2.flows` accepts the OAuth grant
+  names `authorization_code`, `client_credentials`, and `device_code` (or
+  `urn:ietf:params:oauth:grant-type:device_code`); `oauth2.client_auth`
+  accepts `basic`/`client_secret_basic` and `post`/`client_secret_post`. An
+  unknown `oauth2.*` key fails closed (OAuth2 is not advertised).
+  `oauth2ClientSecret` is host-side; use `OAuth2ClientSecret` in the
+  connection string.
+- Precedence for connection keys: connection string > DSN >
+  `--config` defaults > `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` > Trino JDBC
+  defaults.
+- A malformed line, an unknown key, or an unreadable file is a startup error
+  (exit 2).
 
 ## Driver registration
 
@@ -168,7 +220,9 @@ Server=trino.example.com;Port=8443;Catalog=hive;Schema=default;UID=user;PWD=secr
 | `HttpProxy`, `SocksProxy` | `httpProxy`, `socksProxy` | |
 | `ExplicitPrepare` | `explicitPrepare` | |
 | `AssumeLiteralNamesInMetadataCallsForNonConformingClients`, `AssumeLiteralUnderscoreInMetadataCallsForNonConformingClients`, `AssumeNullCatalogMeansCurrentCatalog` | same names | |
-| `Timeout`, `Encoding`, `ValidateConnection`, `DisallowLocalRedirect`, `SqlPath` | same names (lowercase) | |
+| `Timeout`, `Encoding`, `ValidateConnection`, `DisallowLocalRedirect` | same names (lowercase) | |
+| `SqlPath` | `path` | |
+| `SessionUser` | `sessionUser` | |
 | `SqlDialect` | host-consumed | Set to `ansi` in the driver key |
 | `Trusted_Connection`, `Integrated Security` | host-consumed | Host selects integrated auth |
 
@@ -210,25 +264,30 @@ that driver that has a `Server`/`Host`. If more than one such DSN exists, set
 
 Keys present in the application connection string override the fallback. A
 connection string that names its own `Server` ignores the fallback entirely.
+Sidecar `--config` defaults (for example `SSL` and `SSLTrustStorePath`) fill
+any key still missing after the connection string and DSN are merged.
 
 ### OAuth2 provider metadata
 
 The host drives OAuth2 token acquisition from the sidecar's `auth_config`
-reply. Configure the provider out-of-band with environment variables (the
+reply. Configure the provider out-of-band in the `--config` file (the
 connection string must not carry `OAuth2*` keys):
 
-```text
-FLEX_ODBC_TRINO_OAUTH2_ISSUER=https://issuer.example.com
-FLEX_ODBC_TRINO_OAUTH2_CLIENT_ID=flex-odbc-trino
-FLEX_ODBC_TRINO_OAUTH2_SCOPE=openid
-# optional: DISCOVERY_URL, AUTHORIZATION_ENDPOINT, TOKEN_ENDPOINT,
-# DEVICE_AUTHORIZATION_ENDPOINT, REDIRECT_URI, FLOWS, DEFAULT_FLOW,
-# CLIENT_AUTH (basic|post), HTTP_TIMEOUT_MS, INTERACTIVE_TIMEOUT_MS
+```properties
+oauth2.issuer=https://issuer.example.com
+oauth2.client_id=flex-odbc-trino
+oauth2.scope=openid
+# optional: oauth2.discovery_url, oauth2.authorization_endpoint,
+# oauth2.token_endpoint, oauth2.device_authorization_endpoint,
+# oauth2.redirect_uri, oauth2.flows, oauth2.default_flow,
+# oauth2.client_auth (basic|client_secret_basic|post|client_secret_post),
+# oauth2.http_timeout_ms, oauth2.interactive_timeout_ms
+# Trino JDBC overrides: oauth2ClientId, oauth2Scope, oauth2TokenEndpoint
 ```
 
-When these variables are absent or invalid, the sidecar does not advertise
-OAuth2. A malformed configuration is logged to stderr (without values) and
-fails closed.
+When no OAuth2 key is set or the configuration is invalid, the sidecar does
+not advertise OAuth2. A malformed configuration is logged to stderr (without
+values) and fails closed.
 
 ### Integrated and certificate authentication
 
@@ -275,8 +334,8 @@ H2 tests (`FLEX_ODBC_TEST_DATA` overrides it); there is no local copy.
 Note: the prebuilt harness still uses fixed DSNs (`DSN=mock;...`,
 `DSN=queries;`, `DSN=parameters;`, `DSN=replay;`) and an empty scratch
 `FLEX_ODBC_ODBCINI_ROOT`, so it has no Trino `Server`/`Port` to connect with
-until the configurable-connection-string harness change in
-`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5 lands. The live Trino JUnit
+until the configurable-connection-string harness change requested from
+flex-odbc lands. The live Trino JUnit
 integration tests cover the same catalog/info/type-info/enumeration surface
 in the meantime.
 
@@ -305,7 +364,7 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 | Power BI reports "no ODBC error information was available" | The Driver Manager can drop the driver's connect diagnostic. Check the sidecar stderr and the DM trace; a `DRIVER=...;DSN=...;` connection string may reach the driver as `DRIVER` only. The sidecar resolves the DSN from the registry or, when only `DRIVER` remains, the single registered DSN for that driver; if multiple DSNs exist, set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
 | Connect fails with `HY000` "integrated and certificate authentication require SSL=true" | Add `SSL=true` (or remove `SSL=false`); both families require TLS. |
 | Connect fails with `HY000` "integrated authentication requires KerberosRemoteServiceName" | Add `KerberosRemoteServiceName` (and keytab/ccache/Kerberos settings) to the connection string. |
-| OAuth2 is rejected with `IM001` | OAuth2 provider metadata is not configured or failed validation (check the sidecar stderr warning); set `FLEX_ODBC_TRINO_OAUTH2_ISSUER`, `..._CLIENT_ID`, `..._SCOPE`. |
+| OAuth2 is rejected with `IM001` | OAuth2 provider metadata is not configured or failed validation (check the sidecar stderr warning); set `oauth2.issuer`, `oauth2ClientId`, and `oauth2Scope` in the `--config` file. |
 | Certificate connect fails with `IM001` | Check the certificate/key paths are absolute sidecar-local paths, the password is right, and the key matches the certificate. `StoreCertificate` thumbprints are not supported; use `CertificateFile`. |
 | `SQLTables` with an empty schema returns schema rows | Deliberate Power BI schema enumeration (`SQLTables(catalog, "", "")`); other empty patterns match only an empty name. |
 | Catalog calls show `row_count` 0 on the first page | Catalog rows stream from Trino; `row_count` becomes exact on the final page. |

@@ -20,14 +20,25 @@ can be changed tomorrow without large rework.
    ambient ticket cache/keytab). Confirm this is the intended Trino
    interpretation rather than ADR 0011's Windows SSPI behavior.
 
-3. **OAuth2 environment contract.** Provider metadata is configured through
-   `FLEX_ODBC_TRINO_OAUTH2_*` (`ISSUER`, `CLIENT_ID`, `SCOPE`, `DISCOVERY_URL`,
-   `AUTHORIZATION_ENDPOINT`, `TOKEN_ENDPOINT`, `DEVICE_AUTHORIZATION_ENDPOINT`,
-   `REDIRECT_URI`, `FLOWS`, `DEFAULT_FLOW`, `CLIENT_AUTH`, `HTTP_TIMEOUT_MS`,
-   `INTERACTIVE_TIMEOUT_MS`). `CLIENT_ID` is required when OAuth2 is enabled;
-   an invalid configuration fails closed (OAuth2 omitted, warning on stderr).
-   Confirm the variable names and whether token-response field-name overrides
-   are needed.
+3. **OAuth2 configuration contract.** Provider metadata is configured in the
+   sidecar `--config` properties file using the sidecar-level `oauth2.*` keys
+   with OAuth2/OIDC standard snake_case names (`oauth2.issuer`,
+   `oauth2.discovery_url`, `oauth2.authorization_endpoint`,
+   `oauth2.token_endpoint`, `oauth2.device_authorization_endpoint`,
+   `oauth2.redirect_uri`, `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`,
+   `oauth2.default_flow`, `oauth2.client_auth`, `oauth2.http_timeout_ms`,
+   `oauth2.interactive_timeout_ms`); the Trino JDBC names `oauth2ClientId`,
+   `oauth2Scope`, and `oauth2TokenEndpoint` override the corresponding
+   `oauth2.*` values. The `FLEX_ODBC_TRINO_OAUTH2_*` environment variables are
+   removed. `oauth2ClientId`/`oauth2.client_id` is required when OAuth2 is
+   enabled; an invalid configuration fails closed (OAuth2 omitted, warning on
+   stderr). The sidecar needs this metadata because the host, not Trino JDBC,
+   runs the interactive OAuth2 flow: the host reads `AuthConfigResponse.oauth2`
+   and sends the resulting token as `OAuth2Auth.access_token`, so Trino JDBC's
+   own OAuth2 discovery is not used. `OAuth2Provider.token_response_fields`
+   (optional in the proto; defaults to RFC 6749 §5.1 names with
+   relative-seconds expiry) is not exposed yet. Confirm the key names and
+   whether token-response field-name overrides are needed.
 
 4. **Harness/simulator connection strings.** The prebuilt harness and the
    Power BI simulator use fixed `DSN=replay`/`queries`/`parameters` strings

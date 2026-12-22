@@ -2,6 +2,7 @@ package dev.flexconnect.odbc.server;
 
 import dev.flexconnect.odbc.backend.SidecarBackend;
 import dev.flexconnect.odbc.backend.TrinoBackend;
+import dev.flexconnect.odbc.backend.trino.TrinoSidecarConfig;
 import dev.flexconnect.odbc.controller.RequestRouter;
 import dev.flexconnect.odbc.controller.RoutingResult;
 import dev.flexconnect.odbc.model.CancelToken;
@@ -19,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 
 /** The parsed command line and the sample server glue. */
 public final class GrpcOptions {
@@ -27,13 +29,13 @@ public final class GrpcOptions {
     private static final String USAGE =
         "usage: flex-odbc-trino-sidecar --tls-cert <PEM> --tls-key <PEM>\n"
         + "           [--bind <ADDR>] [--client-ca <PEM>] [--token-file <PATH>]\n"
-        + "           [--idle-timeout-ms <N>] [--principal <NAME>]\n"
+        + "           [--idle-timeout-ms <N>] [--principal <NAME>] [--config <FILE>]\n"
         + "       flex-odbc-trino-sidecar --launch-material-stdin [--bind <ADDR>]\n"
-        + "           [--idle-timeout-ms <N>] [--principal <NAME>]";
+        + "           [--idle-timeout-ms <N>] [--principal <NAME>] [--config <FILE>]";
 
     private static final Set<String> VALUE_FLAGS = Set.of(
         "--tls-cert", "--tls-key", "--client-ca", "--token-file",
-        "--bind", "--idle-timeout-ms", "--principal");
+        "--bind", "--idle-timeout-ms", "--principal", "--config");
 
     private GrpcOptions() {
     }
@@ -47,7 +49,8 @@ public final class GrpcOptions {
         Path tokenFile,
         long idleTimeoutMs,
         String principal,
-        boolean launchMaterialStdin) {
+        boolean launchMaterialStdin,
+        Path config) {
     }
 
     /** Parse the flags. Throws {@link GrpcUsageException} on a usage error. */
@@ -60,6 +63,7 @@ public final class GrpcOptions {
         long idleTimeoutMs = GrpcConfig.DEFAULT_IDLE_TIMEOUT_MS;
         String principal = "sidecar";
         boolean launchMaterialStdin = false;
+        Path config = null;
 
         int index = 0;
         while (index < args.length) {
@@ -107,6 +111,9 @@ public final class GrpcOptions {
                 case "--principal":
                     principal = value;
                     break;
+                case "--config":
+                    config = Path.of(value);
+                    break;
                 default:
                     throw new GrpcUsageException("unknown flag: " + flag);
             }
@@ -145,14 +152,16 @@ public final class GrpcOptions {
             tokenFile,
             idleTimeoutMs,
             principal,
-            launchMaterialStdin);
+            launchMaterialStdin,
+            config);
     }
 
     /** Serve the sample over gRPC until the process ends. */
-    public static int run(String[] args, SessionFactory factory) {
+    public static int run(String[] args, Function<Options, SessionFactory> factoryFactory) {
         LaunchMaterial material = null;
         try {
             Options options = parse(args);
+            SessionFactory factory = factoryFactory.apply(options);
             byte[] certPem;
             byte[] keyPem;
             byte[] clientCaPem;
@@ -245,9 +254,29 @@ public final class GrpcOptions {
      * created lazily in {@code create()}, never here.
      */
     public static SessionFactory sessionFactory(String backend) {
+        return sessionFactory(backend, null);
+    }
+
+    /**
+     * Select the backend factory and load the optional sidecar config file
+     * passed with {@code --config}. Without a file, OAuth2 metadata comes from
+     * the environment.
+     */
+    public static SessionFactory sessionFactory(String backend, Path configPath) {
         String selected = backend == null ? "" : backend.trim().toLowerCase(Locale.ROOT);
         if (selected.isEmpty() || selected.equals("trino")) {
-            return () -> new RouterSession(new TrinoBackend());
+            TrinoSidecarConfig config;
+            if (configPath == null) {
+                config = TrinoSidecarConfig.empty();
+            } else {
+                try {
+                    config = TrinoSidecarConfig.load(configPath);
+                } catch (IOException | IllegalArgumentException ex) {
+                    throw new GrpcUsageException(
+                        "could not load --config " + configPath + ": " + ex.getMessage());
+                }
+            }
+            return () -> new RouterSession(new TrinoBackend(config));
         }
         throw new GrpcUsageException(
             "unknown FLEX_ODBC_TRINO_BACKEND value: " + backend);

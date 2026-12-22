@@ -138,6 +138,14 @@ public final class TrinoConnectionString {
             TrinoDsn::findSingleForDriver);
     }
 
+    /** Build with sidecar defaults (from the sidecar config file). */
+    public static Config buildWithDefaults(
+            String connectionString, AuthMaterial auth, Map<String, String> defaults)
+            throws BackendException {
+        return build(connectionString, auth, System.getenv(), TrinoDsn::read,
+            TrinoDsn::findSingleForDriver, defaults);
+    }
+
     /** Build with explicit DSN and single-DSN lookups (test seam). */
     static Config build(
             String connectionString,
@@ -146,18 +154,31 @@ public final class TrinoConnectionString {
             java.util.function.Function<String, Map<String, String>> dsnLookup,
             java.util.function.Function<String, Map<String, String>> singleDsnLookup)
             throws BackendException {
+        return build(connectionString, auth, environment, dsnLookup, singleDsnLookup, Map.of());
+    }
+
+    /** Build with explicit DSN lookups and sidecar defaults (test seam). */
+    static Config build(
+            String connectionString,
+            AuthMaterial auth,
+            Map<String, String> environment,
+            java.util.function.Function<String, Map<String, String>> dsnLookup,
+            java.util.function.Function<String, Map<String, String>> singleDsnLookup,
+            Map<String, String> defaults)
+            throws BackendException {
         Map<String, String> values = parse(connectionString);
         String dsn = trimToNull(values.get("DSN"));
         if (dsn != null && dsnLookup != null) {
             mergeMissing(values, dsnLookup.apply(dsn));
         }
+        applyValueDefaults(values, defaults);
         if (firstNonEmpty(values.get("Server"), values.get("Host")) == null) {
             String fallback = environment == null
                 ? null
                 : trimToNull(environment.get(DEFAULT_CONNECTION_ENV));
             if (fallback != null) {
-                Map<String, String> defaults = parse(fallback);
-                for (Map.Entry<String, String> entry : defaults.entrySet()) {
+                Map<String, String> fallbackValues = parse(fallback);
+                for (Map.Entry<String, String> entry : fallbackValues.entrySet()) {
                     values.putIfAbsent(entry.getKey(), entry.getValue());
                 }
             }
@@ -288,6 +309,7 @@ public final class TrinoConnectionString {
         copy(values, properties, "QueryMaxLength", "queryMaxLength");
         copy(values, properties, "Roles", "roles");
         copy(values, properties, "SessionProperties", "sessionProperties");
+        copy(values, properties, "SessionUser", "sessionUser");
         copy(values, properties, "ResourceEstimates", "resourceEstimates");
         copy(values, properties, "ExtraHeaders", "extraHeaders");
         copy(values, properties, "HttpProxy", "httpProxy");
@@ -303,7 +325,7 @@ public final class TrinoConnectionString {
         copy(values, properties, "Encoding", "encoding");
         copy(values, properties, "ValidateConnection", "validateConnection");
         copy(values, properties, "DisallowLocalRedirect", "disallowLocalRedirect");
-        copy(values, properties, "SqlPath", "sqlPath");
+        copy(values, properties, "SqlPath", "path");
 
         Runnable cleanup = () -> {
         };
@@ -337,6 +359,8 @@ public final class TrinoConnectionString {
             properties.setProperty("extraCredentials", extraCredentials.toString());
         }
 
+        applyDefaults(properties, values, defaults);
+
         StringBuilder url = new StringBuilder("jdbc:trino://").append(host).append(':').append(port);
         if (catalog != null) {
             url.append('/').append(encodePathSegment(catalog));
@@ -345,6 +369,145 @@ public final class TrinoConnectionString {
             }
         }
         return new Config(url.toString(), properties, cleanup);
+    }
+
+    /** Trino JDBC property name to the ODBC connection-string key that sets it. */
+    private static final Map<String, String> JDBC_TO_ODBC = Map.ofEntries(
+        Map.entry("SSL", "SSL"),
+        Map.entry("SSLVerification", "SSLVerification"),
+        Map.entry("SSLTrustStorePath", "SSLTrustStorePath"),
+        Map.entry("SSLTrustStorePassword", "SSLTrustStorePassword"),
+        Map.entry("SSLTrustStoreType", "SSLTrustStoreType"),
+        Map.entry("SSLUseSystemTrustStore", "SSLUseSystemTrustStore"),
+        Map.entry("SSLKeyStorePath", "SSLKeyStorePath"),
+        Map.entry("SSLKeyStorePassword", "SSLKeyStorePassword"),
+        Map.entry("SSLKeyStoreType", "SSLKeyStoreType"),
+        Map.entry("SSLUseSystemKeyStore", "SSLUseSystemKeyStore"),
+        Map.entry("hostnameInCertificate", "HostnameInCertificate"),
+        Map.entry("externalAuthentication", "ExternalAuthentication"),
+        Map.entry("KerberosRemoteServiceName", "KerberosRemoteServiceName"),
+        Map.entry("KerberosPrincipal", "KerberosPrincipal"),
+        Map.entry("KerberosConfigPath", "KerberosConfigPath"),
+        Map.entry("KerberosKeytabPath", "KerberosKeytabPath"),
+        Map.entry("KerberosCredentialCachePath", "KerberosCredentialCachePath"),
+        Map.entry("KerberosUseCanonicalHostname", "KerberosUseCanonicalHostname"),
+        Map.entry("KerberosServicePrincipalPattern", "KerberosServicePrincipalPattern"),
+        Map.entry("KerberosDelegation", "KerberosDelegation"),
+        Map.entry("source", "Source"),
+        Map.entry("clientInfo", "ClientInfo"),
+        Map.entry("clientTags", "ClientTags"),
+        Map.entry("traceToken", "TraceToken"),
+        Map.entry("timezone", "TimeZone"),
+        Map.entry("locale", "Locale"),
+        Map.entry("applicationNamePrefix", "ApplicationNamePrefix"),
+        Map.entry("roles", "Roles"),
+        Map.entry("sessionProperties", "SessionProperties"),
+        Map.entry("sessionUser", "SessionUser"),
+        Map.entry("resourceEstimates", "ResourceEstimates"),
+        Map.entry("extraHeaders", "ExtraHeaders"),
+        Map.entry("httpProxy", "HttpProxy"),
+        Map.entry("socksProxy", "SocksProxy"),
+        Map.entry("explicitPrepare", "ExplicitPrepare"),
+        Map.entry("assumeLiteralNamesInMetadataCallsForNonConformingClients",
+            "AssumeLiteralNamesInMetadataCallsForNonConformingClients"),
+        Map.entry("assumeLiteralUnderscoreInMetadataCallsForNonConformingClients",
+            "AssumeLiteralUnderscoreInMetadataCallsForNonConformingClients"),
+        Map.entry("assumeNullCatalogMeansCurrentCatalog",
+            "AssumeNullCatalogMeansCurrentCatalog"),
+        Map.entry("timeout", "Timeout"),
+        Map.entry("encoding", "Encoding"),
+        Map.entry("validateConnection", "ValidateConnection"),
+        Map.entry("disallowLocalRedirect", "DisallowLocalRedirect"),
+        Map.entry("path", "SqlPath"));
+
+    /**
+     * Apply sidecar defaults that affect URL or port selection before the
+     * connection string is parsed. Explicit connection-string and DSN keys win.
+     */
+    private static void applyValueDefaults(
+            Map<String, String> values, Map<String, String> defaults) {
+        if (defaults == null) {
+            return;
+        }
+        if (!values.containsKey("SSL") && !values.containsKey("SSLEnabled")) {
+            putDefault(values, defaults, "SSL", "SSL");
+        }
+        if (!values.containsKey("Catalog")) {
+            putDefault(values, defaults, "catalog", "Catalog");
+        }
+        if (!values.containsKey("Schema")) {
+            putDefault(values, defaults, "schema", "Schema");
+        }
+        if (!values.containsKey("UID") && !values.containsKey("User")) {
+            putDefault(values, defaults, "user", "UID");
+        }
+        if (!values.containsKey("PWD") && !values.containsKey("Password")) {
+            putDefault(values, defaults, "password", "PWD");
+        }
+        if (!values.containsKey("AccessToken")) {
+            putDefault(values, defaults, "accessToken", "AccessToken");
+        }
+        if (!values.containsKey("Compression") && !values.containsKey("DisableCompression")) {
+            putDefault(values, defaults, "disableCompression", "DisableCompression");
+        }
+    }
+
+    private static void putDefault(
+            Map<String, String> values,
+            Map<String, String> defaults,
+            String jdbcKey,
+            String odbcKey) {
+        String value = defaults.get(jdbcKey);
+        if (value != null && !values.containsKey(odbcKey)) {
+            values.put(odbcKey, value);
+        }
+    }
+
+    /** Apply remaining Trino JDBC defaults unless the connection string set them. */
+    private static void applyDefaults(
+            Properties properties, Map<String, String> values, Map<String, String> defaults) {
+        if (defaults == null) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : defaults.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (key == null || value == null || isExplicitlySet(key, values)) {
+                continue;
+            }
+            properties.putIfAbsent(key, value);
+        }
+    }
+
+    private static boolean isExplicitlySet(String jdbcKey, Map<String, String> values) {
+        switch (jdbcKey) {
+            case "SSL":
+                return values.containsKey("SSL") || values.containsKey("SSLEnabled");
+            case "disableCompression":
+                return values.containsKey("Compression")
+                    || values.containsKey("DisableCompression");
+            case "extraCredentials":
+                for (String key : values.keySet()) {
+                    if (key.regionMatches(true, 0, EXTRA_CREDENTIAL_PREFIX, 0,
+                            EXTRA_CREDENTIAL_PREFIX.length())) {
+                        return true;
+                    }
+                }
+                return false;
+            case "catalog":
+                return values.containsKey("Catalog");
+            case "schema":
+                return values.containsKey("Schema");
+            case "user":
+                return values.containsKey("UID") || values.containsKey("User");
+            case "password":
+                return values.containsKey("PWD") || values.containsKey("Password");
+            case "accessToken":
+                return values.containsKey("AccessToken");
+            default:
+                String odbcKey = JDBC_TO_ODBC.get(jdbcKey);
+                return odbcKey != null && values.containsKey(odbcKey);
+        }
     }
 
     /** Validate the wire shape of an auth material; malformed material is HY000. */

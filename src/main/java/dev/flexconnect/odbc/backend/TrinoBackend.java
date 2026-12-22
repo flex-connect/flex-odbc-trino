@@ -13,6 +13,7 @@ import dev.flexconnect.odbc.backend.trino.TrinoPageReader;
 import dev.flexconnect.odbc.backend.trino.TrinoPageSource;
 import dev.flexconnect.odbc.backend.trino.TrinoParameters;
 import dev.flexconnect.odbc.backend.trino.TrinoSqlStates;
+import dev.flexconnect.odbc.backend.trino.TrinoSidecarConfig;
 import dev.flexconnect.odbc.backend.trino.TrinoSqlText;
 import dev.flexconnect.odbc.backend.trino.TrinoStaticCursor;
 import dev.flexconnect.odbc.backend.trino.TrinoTypeMapper;
@@ -73,6 +74,7 @@ public final class TrinoBackend implements SidecarBackend {
 
     private final JdbcConnector connector;
     private final TrinoOAuth2Config oauth2;
+    private final Map<String, String> connectionDefaults;
     private final Map<Long, ConnectionState> connections = new HashMap<>();
     private final Map<Key, StatementState> statements = new HashMap<>();
     private long nextConnectionId = 1;
@@ -81,18 +83,34 @@ public final class TrinoBackend implements SidecarBackend {
 
     /** Production backend using {@link java.sql.DriverManager}. */
     public TrinoBackend() {
-        this(JdbcConnector.driverManager(), TrinoOAuth2Config.fromEnvironment());
+        this(JdbcConnector.driverManager(), TrinoOAuth2Config.disabled(), Map.of());
+    }
+
+    /** Production backend with sidecar configuration from the --config file. */
+    public TrinoBackend(TrinoSidecarConfig config) {
+        this(JdbcConnector.driverManager(),
+            config == null ? TrinoOAuth2Config.disabled() : config.oauth2(),
+            config == null ? Map.of() : config.connectionDefaults());
     }
 
     /** Test-injected backend using the supplied JDBC connector. */
     public TrinoBackend(JdbcConnector connector) {
-        this(connector, TrinoOAuth2Config.fromEnvironment());
+        this(connector, TrinoOAuth2Config.disabled(), Map.of());
     }
 
     /** Test-injected backend with explicit OAuth2 provider metadata. */
     public TrinoBackend(JdbcConnector connector, TrinoOAuth2Config oauth2) {
+        this(connector, oauth2, Map.of());
+    }
+
+    /** Test-injected backend with explicit OAuth2 metadata and connection defaults. */
+    public TrinoBackend(
+            JdbcConnector connector,
+            TrinoOAuth2Config oauth2,
+            Map<String, String> connectionDefaults) {
         this.connector = connector;
         this.oauth2 = oauth2 == null ? TrinoOAuth2Config.disabled() : oauth2;
+        this.connectionDefaults = connectionDefaults == null ? Map.of() : connectionDefaults;
     }
 
     private static final class ConnectionState {
@@ -238,7 +256,8 @@ public final class TrinoBackend implements SidecarBackend {
         }
         TrinoConnectionString.Config config;
         try {
-            config = TrinoConnectionString.build(connectionString, auth);
+            config = TrinoConnectionString.buildWithDefaults(
+                connectionString, auth, connectionDefaults);
         } catch (BackendException error) {
             return failure(error);
         }

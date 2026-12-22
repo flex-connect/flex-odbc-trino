@@ -27,6 +27,9 @@ relative to the repository root.
 .PARAMETER JavaExe
 Path to java.exe. Default: the java on PATH.
 
+.PARAMETER ConfigPath
+Optional sidecar properties file passed as --config in SidecarLaunchArgs.
+
 .PARAMETER Apply
 Actually write the registry. Without it the script prints the planned values.
 #>
@@ -35,6 +38,7 @@ param(
     [string]$DriverName = 'flex-odbc-trino',
     [string]$JarPath = '',
     [string]$JavaExe = '',
+    [string]$ConfigPath = '',
     [switch]$Apply
 )
 
@@ -55,6 +59,15 @@ if ([string]::IsNullOrWhiteSpace($JavaExe)) {
 }
 $JavaExe = (Resolve-Path -LiteralPath $JavaExe -ErrorAction Stop).Path
 
+$launchArgs = "-jar `"$JarPath`""
+if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = (Resolve-Path -LiteralPath $ConfigPath -ErrorAction Stop).Path
+    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+        throw "sidecar config file not found: $ConfigPath"
+    }
+    $launchArgs = "$launchArgs --config `"$ConfigPath`""
+}
+
 $installDir = 'C:\Program Files\flex-odbc'
 $hostDll = Join-Path $installDir 'flex_odbc.dll'
 $setupDll = Join-Path $installDir 'flex_odbc_setup.dll'
@@ -74,7 +87,7 @@ $values = [ordered]@{
     SQLLevel                = '0'
     ProtocolType            = 'protobuf'
     SidecarLaunchExecutable = $JavaExe
-    SidecarLaunchArgs       = "-jar `"$JarPath`""
+    SidecarLaunchArgs       = $launchArgs
     SidecarLaunchTimeoutMs  = '30000'
     SidecarIdleTimeoutMs    = '300000'
     TransportMaxCallMs      = '3600000'

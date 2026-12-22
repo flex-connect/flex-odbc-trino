@@ -272,12 +272,11 @@ sidecar does not parse credential keys from the connection string:
 
 OAuth2: the host drives token acquisition from `AuthConfigResponse.oauth2`
 provider metadata. Trino accepts a JWT access token from an external IdP, so
-the sidecar can advertise provider metadata configured out-of-band (for
-example environment variables `FLEX_ODBC_TRINO_OAUTH2_ISSUER`,
-`..._CLIENT_ID`, `..._SCOPE`) and pass the resulting `OAuth2Auth.access_token`
-to Trino as `accessToken`. Trino's own browser-based external authentication
-is opt-in via the connection string and is not the host-driven OAuth2 path.
-Phase 3.
+the sidecar can advertise provider metadata configured out-of-band in the
+`--config` properties file (for example `oauth2.issuer`, `oauth2ClientId`,
+`oauth2Scope`) and pass the resulting `OAuth2Auth.access_token` to Trino as
+`accessToken`. Trino's own browser-based external authentication is opt-in
+via the connection string and is not the host-driven OAuth2 path. Phase 3.
 
 Malformed `AuthMaterial` is `HY000`; rejected credentials are `28000`; a
 connection/auth transport failure is `08001` while establishing and `08S01`
@@ -654,8 +653,8 @@ Server-specific gaps). **Harness status:** the prebuilt harness still uses
 fixed connection strings (`DSN=mock;...`, `DSN=queries;`, `DSN=parameters;`,
 `DSN=replay;`) and pins `FLEX_ODBC_ODBCINI_ROOT` to an empty scratch root, so
 the sidecar receives no `Server`/`Port` and the harness tiers cannot connect
-to Trino until the configurable-connection-string harness change in
-`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5 lands. The query/parameter
+to Trino until the configurable-connection-string harness change requested
+from flex-odbc lands. The query/parameter
 baselines are SQL Server captures (type codes and T-SQL syntax), so only the
 portable subset will apply; document those gaps when the harness change is
 available. The live Trino integration tests (`TrinoIntegrationTest`,
@@ -666,14 +665,18 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 ### Phase 3 — auth extensions, cursors, hardening (implemented except optional items)
 
 - OAuth2 provider metadata (host-driven): implemented via `TrinoOAuth2Config`
-  environment variables `FLEX_ODBC_TRINO_OAUTH2_*` (ISSUER, CLIENT_ID, SCOPE,
-  DISCOVERY_URL, AUTHORIZATION_ENDPOINT, TOKEN_ENDPOINT,
-  DEVICE_AUTHORIZATION_ENDPOINT, REDIRECT_URI, FLOWS, DEFAULT_FLOW,
-  CLIENT_AUTH, HTTP_TIMEOUT_MS, INTERACTIVE_TIMEOUT_MS). When configured and
-  valid, `auth_config` lists `OAUTH2` and carries `OAuth2Provider`; an invalid
-  configuration fails closed (OAuth2 is not advertised). `OAuth2Auth.access_token`
-  maps to Trino `accessToken`; `supports_auth_refresh` stays false (Trino JDBC
-  fixes the token at connect).
+  from the sidecar `--config` properties file: `oauth2.issuer`,
+  `oauth2.discovery_url`, `oauth2.authorization_endpoint`,
+  `oauth2.token_endpoint`, `oauth2.device_authorization_endpoint`,
+  `oauth2.redirect_uri`, `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`,
+  `oauth2.default_flow`, `oauth2.client_auth`, `oauth2.http_timeout_ms`,
+  `oauth2.interactive_timeout_ms`, with the Trino JDBC names
+  `oauth2ClientId`, `oauth2Scope`, `oauth2TokenEndpoint` overriding the
+  corresponding `oauth2.*` values. When configured and valid, `auth_config`
+  lists `OAUTH2` and carries `OAuth2Provider`; an invalid configuration fails
+  closed (OAuth2 is not advertised). `OAuth2Auth.access_token` maps to Trino
+  `accessToken`; `supports_auth_refresh` stays false (Trino JDBC fixes the
+  token at connect).
 - Kerberos/integrated auth: `IntegratedAuth` maps to Trino JDBC's Kerberos
   properties from the connection string (`KerberosRemoteServiceName` is
   required; `SSL=true` is required/defaulted; `allow_ui` is not used because
@@ -805,10 +808,9 @@ or `tests/docker/`):
   `AccessToken`, etc.) so the host's inference, `auth_config`, and `connect`
   path are exercised through the Driver Manager.
 - **Conformance harness**: the harness needs the configurable connection
-  string / uid+pwd / auth inputs requested in
-  `docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5 before it can run against
-  authenticated Trino; until then the JUnit and `tests/odbc-it` paths cover
-  auth.
+  string / uid+pwd / auth inputs requested from flex-odbc before it can run
+  against authenticated Trino; until then the JUnit and `tests/odbc-it` paths
+  cover auth.
 - **Acceptance per mode**: correct credentials connect and query; wrong
   credentials return `28000`; a family the sidecar does not advertise is
   `IM001` (host) or `HYC00`/`28000` (sidecar); no password, token, key, or
@@ -872,6 +874,31 @@ SqlDialect              = ansi
 
 Operator-started mode replaces the launch values with `TransportEndpoint`
 and `TransportTokenFile` (or `TransportTlsCert`/`TransportTlsKey`).
+
+Sidecar-side configuration (deployment-wide Trino JDBC defaults such as
+`SSL`, `SSLTrustStorePath`, `SSLTrustStorePassword`, `SSLTrustStoreType`,
+`SSLUseSystemTrustStore`, `SSLVerification`, `hostnameInCertificate`, and
+OAuth2 provider metadata) lives in an optional properties file passed with
+`--config`, for example through `SidecarLaunchArgs`:
+
+```text
+SidecarLaunchArgs = -jar "C:\path\to\flex-odbc-trino-sidecar.jar" --config "C:\ProgramData\flex-odbc\trino.properties"
+```
+
+The file is `key=value` lines with literal values (`#`/`!` comments) and
+exact, case-sensitive Trino JDBC property names; an unknown key is a startup
+error. Connection-string and DSN values override the file's connection
+defaults. OAuth2 provider metadata uses the sidecar-level `oauth2.*` keys
+with OAuth2/OIDC standard snake_case names (`oauth2.issuer`,
+`oauth2.discovery_url`, `oauth2.authorization_endpoint`,
+`oauth2.token_endpoint`, `oauth2.device_authorization_endpoint`,
+`oauth2.redirect_uri`, `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`,
+`oauth2.default_flow`, `oauth2.client_auth`, `oauth2.http_timeout_ms`,
+`oauth2.interactive_timeout_ms`); the Trino JDBC names `oauth2ClientId`,
+`oauth2Scope`, and `oauth2TokenEndpoint` override the corresponding
+`oauth2.*` values. The `FLEX_ODBC_TRINO_OAUTH2_*` environment variables are
+removed. `scripts/register-driver.ps1 -ConfigPath <file>` appends `--config`
+to `SidecarLaunchArgs`.
 
 `scripts/register-driver.ps1` writes the `flex-odbc-trino` key by default.
 
