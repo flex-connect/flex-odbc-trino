@@ -9,6 +9,7 @@ import dev.flexconnect.odbc.proto.AuthMethod;
 import dev.flexconnect.odbc.proto.ExecDirectRequest;
 import dev.flexconnect.odbc.proto.FetchRequest;
 import dev.flexconnect.odbc.proto.GetInfoRequest;
+import dev.flexconnect.odbc.proto.HelloRequest;
 import dev.flexconnect.odbc.proto.Request;
 import dev.flexconnect.odbc.proto.Response;
 import dev.flexconnect.odbc.proto.SidecarGrpc;
@@ -111,7 +112,20 @@ class TrinoGrpcIntegrationTest {
             assertTrue(hello.getHello().getSupportsTxnCapable());
             assertTrue(hello.getHello().getSupportsStaticCursor());
             assertTrue(hello.getHello().getSupportsBookmarks());
+            assertTrue(hello.getHello().getSupportsIntegratedAuth());
+            assertTrue(hello.getHello().getSupportsCertificateAuth());
             assertFalse(hello.getHello().getSupportsSetPos());
+            assertEquals(0, hello.getHello().getGetInfoValuesCount());
+
+            Response advertised = client.call(Request.newBuilder()
+                .setProtocolVersion(1)
+                .setRequestId(100)
+                .setHello(HelloRequest.newBuilder()
+                    .setMinVersion(1)
+                    .setMaxVersion(1)
+                    .setSupportsGetInfoAdvertisement(true))
+                .build());
+            assertEquals(61, advertised.getHello().getGetInfoValuesCount());
 
             assertTrue(client.call(GrpcTestSupport.allocEnv(2)).getOperation().getSuccess());
             long connectionId = client.call(GrpcTestSupport.allocConnect(3))
