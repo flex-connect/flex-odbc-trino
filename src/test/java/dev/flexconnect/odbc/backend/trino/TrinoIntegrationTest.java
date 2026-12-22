@@ -596,6 +596,43 @@ class TrinoIntegrationTest {
     }
 
     @Test
+    void errorSqlStatesAndDiagnosticsAgainstRealTrino() {
+        Session session = connect();
+        try {
+            OperationResponse syntax = exec(session, "SELEC 1", 10);
+            assertFalse(syntax.getSuccess());
+            assertEquals("42000", syntax.getSqlState());
+            assertTrue(syntax.getDiagnosticsCount() > 0);
+            assertTrue(syntax.getDiagnostics(0).getNativeError() != 0);
+
+            assertEquals("42S02", exec(session,
+                "SELECT * FROM memory.default.no_such_table", 10).getSqlState());
+            assertEquals("3F000", exec(session,
+                "SELECT * FROM no_such_schema.t", 10).getSqlState());
+            assertEquals("42000", exec(session,
+                "SELECT * FROM no_such_catalog.default.t", 10).getSqlState());
+
+            assertTrue(exec(session,
+                "DROP TABLE IF EXISTS memory.default.flex_odbc_p2_errors", 10).getSuccess());
+            OperationResponse create = exec(session,
+                "CREATE TABLE memory.default.flex_odbc_p2_errors (v INTEGER)", 10);
+            assertTrue(create.getSuccess(), create.getErrorMessage());
+            assertFalse(create.hasAffectedRows());
+            assertEquals("42S22", exec(session,
+                "SELECT no_such_col FROM memory.default.flex_odbc_p2_errors", 10)
+                .getSqlState());
+            OperationResponse insert = exec(session,
+                "INSERT INTO memory.default.flex_odbc_p2_errors VALUES (1), (2)", 10);
+            assertTrue(insert.getSuccess(), insert.getErrorMessage());
+            assertTrue(insert.hasAffectedRows());
+            assertEquals(2L, insert.getAffectedRows());
+        } finally {
+            exec(session, "DROP TABLE IF EXISTS memory.default.flex_odbc_p2_errors", 10);
+            session.backend().disconnect(session.id());
+        }
+    }
+
+    @Test
     void enumerationAgainstRealTrino() {
         Session session = connect();
         try {

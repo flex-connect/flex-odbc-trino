@@ -9,6 +9,7 @@ package dev.flexconnect.odbc.backend.seam;
  */
 public class BackendException extends Exception {
     private final String sqlState;
+    private final int nativeError;
 
     /**
      * Create a failure carrying a SQLSTATE and a human-readable message.
@@ -17,8 +18,20 @@ public class BackendException extends Exception {
      * @param message the human-readable message
      */
     public BackendException(String sqlState, String message) {
+        this(sqlState, message, 0);
+    }
+
+    /**
+     * Create a failure carrying a SQLSTATE, message, and native error code.
+     *
+     * @param sqlState the five-character SQLSTATE as the wire reports it
+     * @param message the human-readable message
+     * @param nativeError the data source's native error code, or 0
+     */
+    public BackendException(String sqlState, String message, int nativeError) {
         super(message);
         this.sqlState = sqlState;
+        this.nativeError = nativeError;
     }
 
     /**
@@ -28,5 +41,10 @@ public class BackendException extends Exception {
      */
     public String sqlState() {
         return sqlState;
+    }
+
+    /** The data source's native error code, or 0 when unavailable. */
+    public int nativeError() {
+        return nativeError;
     }
 }

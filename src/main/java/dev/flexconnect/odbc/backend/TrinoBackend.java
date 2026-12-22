@@ -97,6 +97,8 @@ public final class TrinoBackend implements SidecarBackend {
     private static final class ConnectionState {
         Connection jdbc;
         boolean connected;
+        Runnable cleanup = () -> {
+        };
         final WireBackend.ConnectionAttributeStore attributes =
             new WireBackend.ConnectionAttributeStore();
     }
@@ -234,16 +236,19 @@ public final class TrinoBackend implements SidecarBackend {
         try {
             config = TrinoConnectionString.build(connectionString, auth);
         } catch (BackendException error) {
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
+        state.cleanup = config.cleanup();
         Connection jdbc;
         try {
             jdbc = connector.open(config.url(), config.properties());
         } catch (SQLException error) {
             BackendException mapped = TrinoSqlStates.from(error);
             String sqlState = "28000".equals(mapped.sqlState()) ? "28000" : "08001";
-            return ResponseFactory.failure(sqlState, mapped.getMessage());
+            runCleanup(state);
+            return failure(mapped, sqlState);
         } catch (RuntimeException error) {
+            runCleanup(state);
             return ResponseFactory.failure(
                 "08001", error.getMessage() == null ? error.toString() : error.getMessage());
         }
@@ -435,7 +440,7 @@ public final class TrinoBackend implements SidecarBackend {
             translated = TrinoSqlText.prepare(query);
         } catch (BackendException error) {
             state.preparedSql = null;
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
         state.preparedSql = translated;
         return ResponseFactory.success(connectionId);
@@ -545,7 +550,7 @@ public final class TrinoBackend implements SidecarBackend {
             return executePlan(
                 connectionId, connection, state, plan, maxRows, maxBytes, rowLimit);
         } catch (BackendException error) {
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
     }
 
@@ -589,7 +594,7 @@ public final class TrinoBackend implements SidecarBackend {
             return executePlan(
                 connectionId, connection, state, plan, maxRows, maxBytes, rowLimit);
         } catch (BackendException error) {
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
     }
 
@@ -710,10 +715,10 @@ public final class TrinoBackend implements SidecarBackend {
             if (!hasResult) {
                 long updateCount = jdbcStatement.getUpdateCount();
                 closeQuietly(jdbcStatement);
-                if (updateCount >= 0) {
-                    return ResponseFactory.successWithAffectedRows(connectionId, updateCount);
-                }
                 if (isDml(sql)) {
+                    if (updateCount >= 0) {
+                        return ResponseFactory.successWithAffectedRows(connectionId, updateCount);
+                    }
                     return ResponseFactory.successWithUnavailableAffectedRows(connectionId);
                 }
                 return ResponseFactory.success(connectionId);
@@ -749,13 +754,13 @@ public final class TrinoBackend implements SidecarBackend {
                 return cancelled();
             }
             BackendException mapped = TrinoSqlStates.from(error);
-            return ResponseFactory.failure(mapped.sqlState(), mapped.getMessage());
+            return failure(mapped);
         } catch (BackendException error) {
             closeQuietly(jdbcStatement);
             if (cancel.isCancelled()) {
                 return cancelled();
             }
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
     }
 
@@ -800,7 +805,7 @@ public final class TrinoBackend implements SidecarBackend {
             if (cancel.isCancelled()) {
                 return cancelled();
             }
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
         if (page == null) {
             return cancelled();
@@ -1190,7 +1195,7 @@ public final class TrinoBackend implements SidecarBackend {
             if (cancel.isCancelled()) {
                 return cancelled();
             }
-            return ResponseFactory.failure(error.sqlState(), error.getMessage());
+            return failure(error);
         }
         if (page == null) {
             reader.close();
@@ -1213,7 +1218,7 @@ public final class TrinoBackend implements SidecarBackend {
             return cancelled();
         }
         BackendException mapped = TrinoSqlStates.from(error);
-        return ResponseFactory.failure(mapped.sqlState(), mapped.getMessage());
+        return failure(mapped);
     }
 
     private static boolean metadataId(StatementState state) {
@@ -1407,6 +1412,28 @@ public final class TrinoBackend implements SidecarBackend {
         return ResponseFactory.failure("HY008", "the operation was cancelled");
     }
 
+    private static OperationResponse failure(BackendException error) {
+        return failure(error, error.sqlState());
+    }
+
+    private static OperationResponse failure(BackendException error, String sqlState) {
+        if (error.nativeError() != 0) {
+            return ResponseFactory.failureWithRecord(
+                sqlState, error.getMessage(), error.nativeError(), 0, 0, "");
+        }
+        return ResponseFactory.failure(sqlState, error.getMessage());
+    }
+
+    private static void runCleanup(ConnectionState state) {
+        try {
+            state.cleanup.run();
+        } catch (RuntimeException ignored) {
+            // Best-effort cleanup of temporary connection material.
+        }
+        state.cleanup = () -> {
+        };
+    }
+
     private void closeStatementsFor(long connectionId) {
         List<Key> keys = new ArrayList<>();
         for (Key key : statements.keySet()) {
@@ -1444,6 +1471,7 @@ public final class TrinoBackend implements SidecarBackend {
             state.jdbc = null;
         }
         state.connected = false;
+        runCleanup(state);
     }
 
     private static void closeQuietly(Statement statement) {

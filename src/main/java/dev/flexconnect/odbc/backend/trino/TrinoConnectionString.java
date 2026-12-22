@@ -28,8 +28,16 @@ public final class TrinoConnectionString {
     private TrinoConnectionString() {
     }
 
-    /** The Trino JDBC URL and connection properties. */
-    public record Config(String url, Properties properties) {
+    /**
+     * The Trino JDBC URL, connection properties, and an optional cleanup that
+     * releases connection-scoped temporary material (for example a PEM client
+     * certificate packaged into a PKCS#12 keystore).
+     */
+    public record Config(String url, Properties properties, Runnable cleanup) {
+        public Config(String url, Properties properties) {
+            this(url, properties, () -> {
+            });
+        }
     }
 
     /**
@@ -238,8 +246,10 @@ public final class TrinoConnectionString {
         copy(values, properties, "DisallowLocalRedirect", "disallowLocalRedirect");
         copy(values, properties, "SqlPath", "sqlPath");
 
+        Runnable cleanup = () -> {
+        };
         if (auth != null && auth.getKindCase() == AuthMaterial.KindCase.CERTIFICATE) {
-            TrinoCertificateAuth.apply(auth.getCertificate(), properties);
+            cleanup = TrinoCertificateAuth.apply(auth.getCertificate(), properties);
         }
 
         String compression = trimToNull(values.get("Compression"));
@@ -275,7 +285,7 @@ public final class TrinoConnectionString {
                 url.append('/').append(encodePathSegment(schema));
             }
         }
-        return new Config(url.toString(), properties);
+        return new Config(url.toString(), properties, cleanup);
     }
 
     /** Validate the wire shape of an auth material; malformed material is HY000. */

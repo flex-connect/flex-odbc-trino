@@ -402,4 +402,48 @@ class TrinoBackendTest {
         assertTrue(exec.getSuccess(), exec.getErrorMessage());
         assertFalse(exec.hasAffectedRows());
     }
+
+    @Test
+    void ddlDoesNotReportAffectedRowsAndDmlReportsThem() {
+        FakeDb db = new FakeDb();
+        db.hasResult = false;
+        db.updateCount = 0;
+        TrinoBackend backend = backend(db);
+        long id = backend.allocConnect().getConnectionId();
+        assertTrue(backend.connect(id, CONNECTION_STRING, null).getSuccess());
+        OperationResponse ddl = backend.execDirect(
+            id, 1, "create table t (v varchar)", List.of(), 2, 0, false, 0);
+        assertTrue(ddl.getSuccess(), ddl.getErrorMessage());
+        assertFalse(ddl.hasAffectedRows());
+
+        db.updateCount = 2;
+        OperationResponse dml = backend.execDirect(
+            id, 1, "insert into t values (1), (2)", List.of(), 2, 0, false, 0);
+        assertTrue(dml.getSuccess(), dml.getErrorMessage());
+        assertTrue(dml.hasAffectedRows());
+        assertEquals(2L, dml.getAffectedRows());
+
+        db.updateCount = -1;
+        OperationResponse unavailable = backend.execDirect(
+            id, 1, "delete from t", List.of(), 2, 0, false, 0);
+        assertTrue(unavailable.getSuccess(), unavailable.getErrorMessage());
+        assertTrue(unavailable.getAffectedRowsUnavailable());
+    }
+
+    @Test
+    void sqlExceptionCarriesNativeErrorDiagnostic() {
+        FakeDb db = new FakeDb();
+        db.executeError = new SQLException(
+            "line 1:15: Table 'memory.default.x' does not exist", null, 46);
+        TrinoBackend backend = backend(db);
+        long id = backend.allocConnect().getConnectionId();
+        assertTrue(backend.connect(id, CONNECTION_STRING, null).getSuccess());
+        OperationResponse reply = backend.execDirect(
+            id, 1, "select * from memory.default.x", List.of(), 2, 0, false, 0);
+        assertFalse(reply.getSuccess());
+        assertEquals("42S02", reply.getSqlState());
+        assertEquals(1, reply.getDiagnosticsCount());
+        assertEquals("42S02", reply.getDiagnostics(0).getSqlState());
+        assertEquals(46, reply.getDiagnostics(0).getNativeError());
+    }
 }

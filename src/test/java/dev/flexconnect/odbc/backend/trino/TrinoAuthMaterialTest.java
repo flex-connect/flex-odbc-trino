@@ -158,7 +158,8 @@ class TrinoAuthMaterialTest {
         }
         assertTrue(store.isKeyEntry("client"));
         assertNotNull(store.getCertificate("client"));
-        storePath.toFile().delete();
+        config.cleanup().run();
+        assertFalse(Files.exists(storePath));
     }
 
     @Test
@@ -171,8 +172,10 @@ class TrinoAuthMaterialTest {
         TrinoConnectionString.Config config = TrinoConnectionString.build(
             "Server=host", fileMaterial(combined, null, null));
         assertEquals("PKCS12", config.properties().getProperty("SSLKeyStoreType"));
-        assertTrue(Files.exists(Path.of(config.properties().getProperty("SSLKeyStorePath"))));
-        Path.of(config.properties().getProperty("SSLKeyStorePath")).toFile().delete();
+        Path storePath = Path.of(config.properties().getProperty("SSLKeyStorePath"));
+        assertTrue(Files.exists(storePath));
+        config.cleanup().run();
+        assertFalse(Files.exists(storePath));
     }
 
     @Test
@@ -197,7 +200,9 @@ class TrinoAuthMaterialTest {
         TrinoConnectionString.Config config = TrinoConnectionString.build(
             "Server=host", fileMaterial(certFile, keyFile, "key-pass"));
         assertEquals("PKCS12", config.properties().getProperty("SSLKeyStoreType"));
-        Path.of(config.properties().getProperty("SSLKeyStorePath")).toFile().delete();
+        Path storePath = Path.of(config.properties().getProperty("SSLKeyStorePath"));
+        config.cleanup().run();
+        assertFalse(Files.exists(storePath));
 
         BackendException missingPassword = assertThrows(
             BackendException.class,

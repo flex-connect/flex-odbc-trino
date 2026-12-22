@@ -681,6 +681,11 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 - Optional bounded static cursor/bookmarks if Power BI/Excel needs them.
 - Privilege catalogs via `information_schema` if needed.
 - Performance: page size, fetch behavior, memory bounds, large results.
+- Hardening (implemented): Trino error codes travel as diagnostic
+  `native_error` records (`failureWithRecord`), `Catalog ... not found` maps
+  to `42000`, DDL does not report `affected_rows` while searched DML does
+  (or `affected_rows_unavailable` when Trino returns -1), and temporary
+  PEM-to-PKCS#12 keystore files are deleted when the connection closes.
 - Power BI Desktop end-to-end validation (Import and DirectQuery).
 
 ### Phase 4 — cleanup and release

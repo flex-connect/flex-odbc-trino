@@ -13,10 +13,11 @@ public final class TrinoSqlStates {
     public static BackendException from(SQLException error) {
         String message = error.getMessage() == null ? error.toString() : error.getMessage();
         String state = error.getSQLState();
+        int nativeError = error.getErrorCode();
         if (state != null && state.length() == 5) {
-            return new BackendException(state, message);
+            return new BackendException(state, message, nativeError);
         }
-        return new BackendException(mapMessage(message), message);
+        return new BackendException(mapMessage(message), message, nativeError);
     }
 
     /** The Trino error code, reported as the diagnostic native error. */
@@ -46,12 +47,12 @@ public final class TrinoSqlStates {
         if (lower.contains("not supported") || lower.contains("unsupported")) {
             return "HYC00";
         }
-        if (lower.contains("does not exist")) {
-            if (lower.contains("table") || lower.contains("view")) {
-                return "42S02";
-            }
+        if (lower.contains("does not exist") || lower.contains("not found")) {
             if (lower.contains("schema")) {
                 return "3F000";
+            }
+            if (lower.contains("table") || lower.contains("view")) {
+                return "42S02";
             }
             if (lower.contains("catalog")) {
                 return "42000";

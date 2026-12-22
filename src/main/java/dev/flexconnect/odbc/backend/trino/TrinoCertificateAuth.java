@@ -34,8 +34,11 @@ public final class TrinoCertificateAuth {
     private TrinoCertificateAuth() {
     }
 
-    /** Populate the keystore properties from the certificate material. */
-    public static void apply(CertificateAuth auth, Properties properties)
+    /**
+     * Populate the keystore properties from the certificate material and
+     * return a cleanup action for any temporary keystore file.
+     */
+    public static Runnable apply(CertificateAuth auth, Properties properties)
             throws BackendException {
         if (auth.getSourceCase() == CertificateAuth.SourceCase.STORE) {
             throw new BackendException(
@@ -58,7 +61,8 @@ public final class TrinoCertificateAuth {
             byte[] certificateBytes = read("certificate file", certificateFile);
             if (!TrinoPem.looksLikePem(certificateBytes) && keyFile == null) {
                 applyPkcs12(certificateFile, password, properties);
-                return;
+                return () -> {
+                };
             }
             List<X509Certificate> chain = TrinoPem.certificates(certificateBytes);
             byte[] keyBytes = keyFile == null
@@ -66,7 +70,7 @@ public final class TrinoCertificateAuth {
                 : read("private key file", keyFile);
             PrivateKey key = TrinoPem.privateKey(keyBytes, password, chain.get(0));
             TrinoPem.verifyKeyMatches(chain.get(0), key);
-            applyPem(chain, key, properties);
+            return applyPem(chain, key, properties);
         } finally {
             if (password != null) {
                 java.util.Arrays.fill(password, '\0');
@@ -101,7 +105,7 @@ public final class TrinoCertificateAuth {
         properties.setProperty("SSLKeyStoreType", "PKCS12");
     }
 
-    private static void applyPem(
+    private static Runnable applyPem(
             List<X509Certificate> chain, PrivateKey key, Properties properties)
             throws BackendException {
         char[] storePassword = randomPassword();
@@ -113,7 +117,6 @@ public final class TrinoCertificateAuth {
             store.setKeyEntry(
                 "client", key, storePassword, certificates.toArray(new Certificate[0]));
             temp = Files.createTempFile("flex-odbc-trino-client-", ".p12");
-            temp.toFile().deleteOnExit();
             try (OutputStream output = Files.newOutputStream(temp)) {
                 store.store(output, storePassword);
             }
@@ -124,6 +127,14 @@ public final class TrinoCertificateAuth {
         properties.setProperty("SSLKeyStorePath", temp.toString());
         properties.setProperty("SSLKeyStorePassword", new String(storePassword));
         properties.setProperty("SSLKeyStoreType", "PKCS12");
+        Path keystore = temp;
+        return () -> {
+            try {
+                Files.deleteIfExists(keystore);
+            } catch (IOException ignored) {
+                // Best-effort cleanup; the file also has delete-on-exit.
+            }
+        };
     }
 
     private static char[] randomPassword() {
