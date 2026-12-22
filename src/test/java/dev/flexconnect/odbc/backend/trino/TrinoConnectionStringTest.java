@@ -77,9 +77,35 @@ class TrinoConnectionStringTest {
     @Test
     void rejectsMissingServer() {
         BackendException error = assertThrows(
-            BackendException.class, () -> TrinoConnectionString.build("DSN=mock", null));
+            BackendException.class,
+            () -> TrinoConnectionString.build(
+                "DSN=mock", null, java.util.Map.of()));
         assertEquals("08001", error.sqlState());
         assertTrue(error.getMessage().contains("Server"));
+    }
+
+    @Test
+    void defaultConnectionAppliesWhenServerIsAbsent() throws Exception {
+        java.util.Map<String, String> environment = java.util.Map.of(
+            TrinoConnectionString.DEFAULT_CONNECTION_ENV,
+            "Server=localhost;Port=8081;Catalog=flex_odbc_test;Schema=dbo;UID=test");
+        TrinoConnectionString.Config config = TrinoConnectionString.build(
+            "DSN=replay;", null, environment);
+        assertEquals(
+            "jdbc:trino://localhost:8081/flex_odbc_test/dbo", config.url());
+        assertEquals("test", config.properties().getProperty("user"));
+
+        // Application keys override the fallback defaults.
+        config = TrinoConnectionString.build(
+            "DSN=replay;Schema=other;UID=override", null, environment);
+        assertEquals("jdbc:trino://localhost:8081/flex_odbc_test/other", config.url());
+        assertEquals("override", config.properties().getProperty("user"));
+
+        // A connection string with its own Server ignores the fallback.
+        config = TrinoConnectionString.build(
+            "Server=real;UID=alice", null, environment);
+        assertEquals("jdbc:trino://real:8080", config.url());
+        assertEquals("alice", config.properties().getProperty("user"));
     }
 
     @Test

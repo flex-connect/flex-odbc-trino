@@ -165,11 +165,29 @@ Server=trino.example.com;Port=8443;Catalog=hive;Schema=default;UID=user;PWD=secr
 | `SqlDialect` | host-consumed | Set to `ansi` in the driver key |
 | `Trusted_Connection`, `Integrated Security` | host-consumed | Host selects integrated auth |
 
-Do **not** put `OAuth2ClientId`, `OAuth2ClientSecret`, `OAuth2TokenEndpoint`,
-`OAuth2Scope`, or other `OAuth2*` keys in the connection string: the host
-rejects sidecar-owned OAuth2 keys with `IM001`. Configure OAuth2 provider
-metadata with the environment variables below; the host acquires the token and
-sends it as `OAuth2Auth.access_token`.
+The host rejects the sidecar-owned OAuth2 provider keys
+(`OAuth2Preset`, `OAuth2Flow`, `OAuth2ClientId`, `OAuth2ClientAuth`,
+`OAuth2DiscoveryUrl`, `OAuth2Issuer`, `OAuth2AuthorizationEndpoint`,
+`OAuth2TokenEndpoint`, `OAuth2DeviceAuthorizationEndpoint`, `OAuth2Scope`,
+`OAuth2RedirectUri`, `OAuth2HttpTimeoutMs`, `OAuth2InteractiveTimeoutMs`) with
+`IM001`. The host-side OAuth2 keys `OAuth2ClientSecret`,
+`OAuth2AccessToken`, `OAuth2RefreshToken`, and `OAuth2Proxy` are allowed (and
+redacted on the wire as appropriate). Configure provider metadata with the
+environment variables below; the host acquires the token and sends it as
+`OAuth2Auth.access_token`.
+
+### Default connection fallback
+
+When the application's connection string carries no `Server`/`Host` (for
+example the Power BI simulator's fixed `DSN=replay;`), the sidecar falls back
+to `FLEX_ODBC_TRINO_DEFAULT_CONNECTION`:
+
+```text
+FLEX_ODBC_TRINO_DEFAULT_CONNECTION=Server=localhost;Port=8081;Catalog=flex_odbc_test;Schema=dbo;UID=test
+```
+
+Keys present in the application connection string override the fallback. A
+connection string that names its own `Server` ignores the fallback entirely.
 
 ### OAuth2 provider metadata
 
@@ -273,6 +291,14 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 | Static cursor fails with `HY000` snapshot limit | Static cursors materialize in memory; set `SQL_ATTR_MAX_ROWS` (`row_limit`) or use a forward-only cursor. The hard bound is 100,000 rows. |
 | `SQLSetPos` returns `HYC00` | Trino result sets are read-only; static snapshots support scroll/bookmark fetches only. |
 | `mvn` intermittently fails with missing classes under `target\classes` | A concurrent IDE Java build (VS Code JDT LS) is rewriting the output directory; retry or build in a clean checkout. |
+
+## Power BI simulator and auth stack
+
+The Power BI replay fixtures live in the sibling `flex-odbc` checkout
+(`tools/client-simulator`). The dedicated anonymous Trino container with the
+fixture catalog `flex_odbc_test.dbo` is `trino-flex` on port 8081; see
+[`tests/trino-auth/README.md`](tests/trino-auth/README.md) for the auth stack
+(password, JWT/Keycloak, certificate) and the simulator command.
 
 ## Release
 

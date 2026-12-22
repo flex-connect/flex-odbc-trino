@@ -28,12 +28,12 @@ public final class TrinoSqlStates {
     /** Map a Trino error message to an ODBC SQLSTATE when no SQLState is present. */
     static String mapMessage(String message) {
         String lower = message.toLowerCase(Locale.ROOT);
+        if (lower.contains("authentication") || lower.contains("invalid credentials")) {
+            return "28000";
+        }
         if (lower.contains("access denied") || lower.contains("permission denied")
                 || lower.contains("not authorized")) {
             return "42000";
-        }
-        if (lower.contains("authentication") || lower.contains("invalid credentials")) {
-            return "28000";
         }
         if (lower.contains("canceled") || lower.contains("cancelled")) {
             return "HY008";

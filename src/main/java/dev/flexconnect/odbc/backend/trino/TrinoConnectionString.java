@@ -24,6 +24,13 @@ public final class TrinoConnectionString {
     public static final int DEFAULT_SSL_PORT = 443;
 
     private static final String EXTRA_CREDENTIAL_PREFIX = "ExtraCredential.";
+    /**
+     * Optional fallback connection string used when the application's
+     * connection string carries no {@code Server}/{@code Host} (for example
+     * the fixed {@code DSN=replay;} used by the Power BI simulator). Values
+     * present in the application connection string win.
+     */
+    public static final String DEFAULT_CONNECTION_ENV = "FLEX_ODBC_TRINO_DEFAULT_CONNECTION";
 
     private TrinoConnectionString() {
     }
@@ -109,7 +116,25 @@ public final class TrinoConnectionString {
     /** Build the Trino JDBC URL and properties from the connection string and auth material. */
     public static Config build(String connectionString, AuthMaterial auth)
             throws BackendException {
+        return build(connectionString, auth, System.getenv());
+    }
+
+    /** Build using an explicit environment map (test seam). */
+    static Config build(
+            String connectionString, AuthMaterial auth, Map<String, String> environment)
+            throws BackendException {
         Map<String, String> values = parse(connectionString);
+        if (firstNonEmpty(values.get("Server"), values.get("Host")) == null) {
+            String fallback = environment == null
+                ? null
+                : trimToNull(environment.get(DEFAULT_CONNECTION_ENV));
+            if (fallback != null) {
+                Map<String, String> defaults = parse(fallback);
+                for (Map.Entry<String, String> entry : defaults.entrySet()) {
+                    values.putIfAbsent(entry.getKey(), entry.getValue());
+                }
+            }
+        }
         String host = firstNonEmpty(values.get("Server"), values.get("Host"));
         if (host == null) {
             throw new BackendException("08001", "connection string is missing Server");

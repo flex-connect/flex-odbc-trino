@@ -24,3 +24,6 @@ SQL.LOG
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Auth test stack generated certs and password file
+tests/trino-auth/generated/

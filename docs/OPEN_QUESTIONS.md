@@ -29,12 +29,14 @@ can be changed tomorrow without large rework.
    Confirm the variable names and whether token-response field-name overrides
    are needed.
 
-4. **Harness connection strings.** The prebuilt harness pins
-   `FLEX_ODBC_ODBCINI_ROOT` to an empty scratch root and uses fixed
-   `DSN=replay`/`queries`/`parameters` strings with no `Server`; it cannot
-   connect to Trino until the configurable-connection-string harness change
-   (`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5) lands. We are not adding a
-   sidecar default-server fallback. Confirm that is the right call.
+4. **Harness/simulator connection strings.** The prebuilt harness and the
+   Power BI simulator use fixed `DSN=replay`/`queries`/`parameters` strings
+   with no `Server`. The sidecar now falls back to
+   `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` when the connection string has no
+   `Server` (application keys win; a connection string with its own `Server`
+   ignores the fallback). This lets the Power BI simulator run against Trino
+   without harness changes. Confirm the env var name/behavior is acceptable,
+   or whether the harness should still gain configurable connection strings.
 
 5. **Static cursor / bookmarks / `SQLSetPos`.** Implemented: bounded in-memory
    snapshot with `supports_static_cursor=true` and `supports_bookmarks=true`
@@ -68,6 +70,16 @@ can be changed tomorrow without large rework.
     reports `0.1.0`. What version should the first release use (and should the
     sidecar's reported `DRIVER_VERSION` match it)?
 
-11. **Power BI Desktop validation.** Not runnable in this environment. Once
-    available, validate Import and DirectQuery against a real Trino catalog
-    and record any catalog/type-info gaps.
+11. **Power BI Desktop validation.** The client-simulator fixtures pass
+    (`power-bi-import` and `power-bi-direct-query` with 0 DIFF;
+    `power-bi-direct-query-catalog` has 13 DIFFs because the SQL Server capture
+    expects PK/FK rows while Trino exposes none). Real Power BI Desktop
+    validation still needs a desktop machine.
+
+12. **Host-driven OAuth2 end-to-end.** The sidecar advertises valid
+    `OAuth2Provider` metadata and accepts `OAuth2Auth.access_token` against a
+    Keycloak-backed Trino JWT container. The local Keycloak stack is HTTP,
+    while the host requires HTTPS provider endpoints and trusts the Windows
+    system store; full host-driven OAuth2 acquisition needs an HTTPS IdP (or a
+    trusted test CA in the Windows store). Is HTTPS Keycloak with an imported
+    test CA the preferred next step?

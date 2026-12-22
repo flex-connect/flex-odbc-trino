@@ -1,0 +1,68 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: flex-trino-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./keycloak/trino-realm.json:/opt/keycloak/data/import/trino-realm.json:ro
+    networks:
+      flex-trino-auth-net:
+        ipv4_address: 172.30.0.10
+
+  trino-basic:
+    image: trinodb/trino:latest
+    container_name: flex-trino-basic
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./trino-basic/config.properties:/etc/trino/config.properties:ro
+      - ./trino-basic/node.properties:/etc/trino/node.properties:ro
+      - ./trino-basic/catalog:/etc/trino/catalog:ro
+      - ./trino-basic/password-authenticator.properties:/etc/trino/password-authenticator.properties:ro
+      - ./generated/passwords.db:/etc/trino/passwords.db:ro
+      - ./generated/certs:/etc/trino/certs:ro
+    networks:
+      flex-trino-auth-net:
+        ipv4_address: 172.30.0.11
+
+  trino-jwt:
+    image: trinodb/trino:latest
+    container_name: flex-trino-jwt
+    depends_on:
+      - keycloak
+    ports:
+      - "8444:8443"
+    volumes:
+      - ./trino-jwt/config.properties:/etc/trino/config.properties:ro
+      - ./trino-jwt/node.properties:/etc/trino/node.properties:ro
+      - ./trino-jwt/catalog:/etc/trino/catalog:ro
+      - ./generated/certs:/etc/trino/certs:ro
+    networks:
+      flex-trino-auth-net:
+        ipv4_address: 172.30.0.12
+
+  trino-cert:
+    image: trinodb/trino:latest
+    container_name: flex-trino-cert
+    ports:
+      - "8445:8443"
+    volumes:
+      - ./trino-cert/config.properties:/etc/trino/config.properties:ro
+      - ./trino-cert/node.properties:/etc/trino/node.properties:ro
+      - ./trino-cert/catalog:/etc/trino/catalog:ro
+      - ./generated/certs:/etc/trino/certs:ro
+    networks:
+      flex-trino-auth-net:
+        ipv4_address: 172.30.0.13
+
+networks:
+  flex-trino-auth-net:
+    name: flex-trino-auth-net
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

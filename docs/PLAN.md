@@ -699,7 +699,20 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   to `42000`, DDL does not report `affected_rows` while searched DML does
   (or `affected_rows_unavailable` when Trino returns -1), and temporary
   PEM-to-PKCS#12 keystore files are deleted when the connection closes.
-- Power BI Desktop end-to-end validation (Import and DirectQuery).
+- Power BI Desktop end-to-end validation (Import and DirectQuery). The
+  `flex-odbc` client-simulator fixtures are runnable against a dedicated
+  `flex_odbc_test.dbo` Trino container (`tests/trino-auth`): `power-bi-import`
+  (226 PASS, 0 DIFF) and `power-bi-direct-query` (396 PASS, 0 DIFF) pass;
+  `power-bi-direct-query-catalog` passes with 13 documented DIFFs (the SQL
+  Server capture expects primary/foreign-key rows; Trino exposes none).
+  `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` supplies the server/catalog/schema for
+  the simulator's fixed `DSN=replay;` connection string.
+- Auth integration stack (`tests/trino-auth`, Keycloak 26 + dedicated
+  password/JWT/certificate Trino containers): `TrinoAuthIntegrationTest`
+  verifies UID/PWD, bearer and OAuth2 access tokens, PEM/PKCS#12 certificate
+  auth, wrong-credential `28000`, and the OAuth2 metadata advertisement.
+  Keycloak runs HTTP locally; full host-driven OAuth2 interactive acquisition
+  still needs an HTTPS IdP trusted by the host.
 
 ### Phase 4 — cleanup and release
 
