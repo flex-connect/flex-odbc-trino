@@ -7,6 +7,7 @@ import dev.flexconnect.odbc.proto.BearerAuth;
 import dev.flexconnect.odbc.proto.CertificateAuth;
 import dev.flexconnect.odbc.proto.CertificateStore;
 import dev.flexconnect.odbc.proto.FileCertificate;
+import dev.flexconnect.odbc.proto.GetInfoResponse;
 import dev.flexconnect.odbc.proto.OAuth2Auth;
 import dev.flexconnect.odbc.proto.OperationResponse;
 import dev.flexconnect.odbc.proto.StoreCertificate;
@@ -148,12 +149,36 @@ class TrinoAuthIntegrationTest {
         return matcher.group(1);
     }
 
+    private static String keycloakPasswordToken(
+            String clientId, String username, String password) throws Exception {
+        String form = "grant_type=password"
+            + "&client_id=" + URLEncoder.encode(clientId, StandardCharsets.UTF_8)
+            + "&username=" + URLEncoder.encode(username, StandardCharsets.UTF_8)
+            + "&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8)
+            + "&scope=openid";
+        HttpClient client = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(KEYCLOAK_TOKEN_URL))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form))
+            .build();
+        HttpResponse<String> response =
+            client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode(), response.body());
+        Matcher matcher = Pattern.compile("\"access_token\"\\s*:\\s*\"([^\"]+)\"")
+            .matcher(response.body());
+        assertTrue(matcher.find(), "no access_token in token response");
+        return matcher.group(1);
+    }
+
     @Test
     void basicAuthConnectsAndQueries() {
         requireStack();
         AuthMaterial basic = AuthMaterial.newBuilder()
             .setBasic(BasicAuth.newBuilder()
-                .setUser("alice").setPassword("alice-password"))
+                .setUser("user").setPassword("password"))
             .build();
         Session session = open(tlsConnectionString(BASIC_PORT, null), basic);
         try {
@@ -206,6 +231,28 @@ class TrinoAuthIntegrationTest {
             tlsConnectionString(JWT_PORT, "service-account-flex-odbc-trino"), bad);
         assertFalse(failed.getSuccess());
         assertEquals("28000", failed.getSqlState(), failed.getErrorMessage());
+    }
+
+    @Test
+    void userLoginTokenReportsCurrentUserAndSqlUserName() throws Exception {
+        requireStack();
+        String token = keycloakPasswordToken("flex-odbc-trino-public", "user", "password");
+        AuthMaterial bearer = AuthMaterial.newBuilder()
+            .setBearer(BearerAuth.newBuilder().setToken(token))
+            .build();
+        Session session = open(tlsConnectionString(JWT_PORT, "user"), bearer);
+        try {
+            OperationResponse result = session.backend().execDirect(
+                session.id(), 1, "SELECT current_user", List.of(), 10, 0, false, 0);
+            assertTrue(result.getSuccess(), result.getSqlState() + ": " + result.getErrorMessage());
+            assertEquals("user", result.getPage().getRows(0).getCells(0).getValue().getText());
+
+            GetInfoResponse info = session.backend().getInfo(session.id(), 47);
+            assertTrue(info.getSuccess(), info.getSqlState() + ": " + info.getErrorMessage());
+            assertEquals("user", info.getText());
+        } finally {
+            session.backend().disconnect(session.id());
+        }
     }
 
     @Test

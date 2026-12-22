@@ -48,9 +48,9 @@ if [ ! -f generated/passwords.db ]; then
 import hashlib, os
 salt = os.urandom(16)
 iterations = 10000
-digest = hashlib.pbkdf2_hmac("sha1", b"alice-password", salt, iterations, dklen=32)
+digest = hashlib.pbkdf2_hmac("sha1", b"password", salt, iterations, dklen=32)
 with open("generated/passwords.db", "w", encoding="ascii") as handle:
-    handle.write(f"alice:{iterations}:{salt.hex()}:{digest.hex()}\n")
+    handle.write(f"user:{iterations}:{salt.hex()}:{digest.hex()}\n")
 PY
 fi
 echo "generated test certs and passwords.db under tests/flex-odbc-trino/generated"

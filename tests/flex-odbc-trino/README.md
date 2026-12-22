@@ -7,8 +7,8 @@ the Power BI simulator. All services are defined in `docker-compose.yml`
 | Container | Host port | Auth | Notes |
 |---|---|---|---|
 | `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalogs `flex_odbc_test` (schema `dbo`), `memory`, `tpch`, and `tpcds`; used by the Power BI simulator and the default live integration tests |
-| `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `alice` / `alice-password` |
-| `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`alice` / `alice-password`, PBKDF2); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
+| `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `user` / `password` (email `user@example.com`) |
+| `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`user` / `password`, PBKDF2); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 | `flex-odbc-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 | `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 
@@ -31,6 +31,34 @@ bash tests/flex-odbc-trino/seed-fixtures.sh
 Generated certificates, `passwords.db`, and `client.p12` stay under
 `tests/flex-odbc-trino/generated/` (gitignored). Test-only credentials appear
 in the compose files and JUnit tests; they are not deployment secrets.
+
+## Keycloak web login for the JWT container
+
+The `trino-jwt` container validates bearer JWTs; it does not run a browser
+login itself. Web login is the Keycloak authorization-code flow using the
+public client `flex-odbc-trino-public` (PKCE S256) and the Keycloak user
+`user` / `password` (email `user@example.com`). The resulting access token has
+`preferred_username=user`; Trino's JWT authenticator extracts that principal,
+so `SELECT current_user` returns `user`.
+
+Use the helper to open the Keycloak login page and capture the tokens:
+
+```bash
+bash tests/flex-odbc-trino/get-token.sh
+```
+
+The script prints the token response JSON (access token, refresh token, ID
+token). Use the access token with the JWT container:
+
+```text
+Server=localhost;Port=8444;UID=user;AccessToken=<access_token>;SSL=true;SSLTrustStorePath=...\truststore.p12;SSLTrustStorePassword=changeit;SSLTrustStoreType=PKCS12
+```
+
+`UID` is the Trino JDBC user property; Trino's JWT authenticator takes the
+effective user from the token's `preferred_username` claim. The sidecar's
+`SQLGetInfo(SQL_USER_NAME)` returns the value of `SELECT current_user`, so an
+ODBC client sees `user` for a user-login token and
+`service-account-flex-odbc-trino` for a client-credentials token.
 
 ## Tests
 

@@ -98,6 +98,7 @@ public final class TrinoBackend implements SidecarBackend {
     private static final class ConnectionState {
         Connection jdbc;
         boolean connected;
+        String userName;
         Runnable cleanup = () -> {
         };
         final WireBackend.ConnectionAttributeStore attributes =
@@ -1425,8 +1426,35 @@ public final class TrinoBackend implements SidecarBackend {
             case 39 -> ResponseFactory.infoText("schema"); // SQL_SCHEMA_TERM
             case 45 -> ResponseFactory.infoText("table"); // SQL_TABLE_TERM
             case 46 -> ResponseFactory.infoNumber(0L); // SQL_TXN_CAPABLE = SQL_TC_NONE
+            case 47 -> currentUserInfo(connection); // SQL_USER_NAME
             default -> ResponseFactory.infoFailure("HYC00", "unsupported information type");
         };
+    }
+
+    /**
+     * The authenticated Trino user. Trino derives the effective user from the
+     * authenticated principal (for example the JWT {@code preferred_username}
+     * claim), so query {@code SELECT current_user} rather than echoing the
+     * connection-string UID.
+     */
+    private GetInfoResponse currentUserInfo(ConnectionState connection) {
+        if (connection.userName != null) {
+            return ResponseFactory.infoText(connection.userName);
+        }
+        try (Statement statement = connection.jdbc.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT current_user")) {
+            if (rows.next()) {
+                String name = rows.getString(1);
+                if (name != null && !name.isEmpty()) {
+                    connection.userName = name;
+                    return ResponseFactory.infoText(name);
+                }
+            }
+            return ResponseFactory.infoText("");
+        } catch (SQLException error) {
+            BackendException mapped = TrinoSqlStates.from(error);
+            return ResponseFactory.infoFailure(mapped.sqlState(), mapped.getMessage());
+        }
     }
 
     @Override

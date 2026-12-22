@@ -87,6 +87,10 @@ class TrinoBackendTest {
                     return hasResult;
                 })
                 .on("getResultSet", (proxy, args) -> resultSet)
+                .on("executeQuery", (proxy, args) -> {
+                    executedSql.add((String) args[0]);
+                    return resultSet;
+                })
                 .on("getUpdateCount", (proxy, args) -> updateCount)
                 .on("setMaxRows", (proxy, args) -> null)
                 .on("cancel", (proxy, args) -> {
@@ -307,6 +311,22 @@ class TrinoBackendTest {
         GetInfoResponse txn = backend.getInfo(id, 46);
         assertTrue(txn.getSuccess());
         assertEquals(0L, txn.getNumber());
+    }
+
+    @Test
+    void sqlUserNameReturnsCurrentUserFromTrino() {
+        FakeDb db = new FakeDb();
+        ResultSetMetaData meta = FakeJdbc.meta(new FakeJdbc.ColumnDef(
+            "current_user", Types.VARCHAR, "varchar", 0, 0, ResultSetMetaData.columnNullable));
+        db.resultSet = FakeJdbc.resultSet(meta, List.<Object[]>of(new Object[] {"user"}));
+        TrinoBackend backend = backend(db);
+        long id = backend.allocConnect().getConnectionId();
+        assertTrue(backend.connect(id, CONNECTION_STRING, null).getSuccess());
+
+        GetInfoResponse user = backend.getInfo(id, 47);
+        assertTrue(user.getSuccess());
+        assertEquals("user", user.getText());
+        assertTrue(db.executedSql.contains("SELECT current_user"));
     }
 
     @Test

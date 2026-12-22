@@ -35,16 +35,16 @@
   ],
   "users": [
     {
-      "username": "alice",
+      "username": "user",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Alice",
+      "firstName": "User",
       "lastName": "Test",
-      "email": "alice@example.com",
+      "email": "user@example.com",
       "credentials": [
         {
           "type": "password",
-          "value": "alice-password",
+          "value": "password",
           "temporary": false
         }
       ]
