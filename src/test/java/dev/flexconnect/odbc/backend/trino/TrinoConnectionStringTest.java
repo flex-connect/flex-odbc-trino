@@ -109,6 +109,34 @@ class TrinoConnectionStringTest {
     }
 
     @Test
+    void dsnValuesFillMissingKeysWhenDriverIsExplicit() throws Exception {
+        java.util.Map<String, String> dsn = java.util.Map.of(
+            "Server", "localhost",
+            "Port", "8081",
+            "Catalog", "flex_odbc_test",
+            "Schema", "dbo",
+            "UID", "test");
+        TrinoConnectionString.Config config = TrinoConnectionString.build(
+            "DRIVER={flex-odbc};DSN=trino;",
+            null,
+            java.util.Map.of(),
+            name -> "trino".equals(name) ? dsn : java.util.Map.of());
+        assertEquals(
+            "jdbc:trino://localhost:8081/flex_odbc_test/dbo", config.url());
+        assertEquals("test", config.properties().getProperty("user"));
+
+        // Explicit connection-string keys win over the DSN.
+        config = TrinoConnectionString.build(
+            "DRIVER={flex-odbc};DSN=trino;Port=9999;UID=override;",
+            null,
+            java.util.Map.of(),
+            name -> dsn);
+        assertEquals(
+            "jdbc:trino://localhost:9999/flex_odbc_test/dbo", config.url());
+        assertEquals("override", config.properties().getProperty("user"));
+    }
+
+    @Test
     void rejectsSchemaWithoutCatalog() {
         BackendException error = assertThrows(
             BackendException.class,

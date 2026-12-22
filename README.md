@@ -183,11 +183,20 @@ redacted on the wire as appropriate). Configure provider metadata with the
 environment variables below; the host acquires the token and sends it as
 `OAuth2Auth.access_token`.
 
-### Default connection fallback
+### DSN lookup and default connection fallback
 
-When the application's connection string carries no `Server`/`Host` (for
-example the Power BI simulator's fixed `DSN=replay;`), the sidecar falls back
-to `FLEX_ODBC_TRINO_DEFAULT_CONNECTION`:
+When the connection string names a `DSN` and omits keys such as `Server`,
+`Port`, `Catalog`, `Schema`, or `UID`, the sidecar reads the DSN's values from
+the Windows ODBC registry (`HKCU`, then `HKLM`, including the 32-bit view).
+This covers connection strings that carry both `DRIVER` and `DSN`: the host
+suppresses DSN resolution when `DRIVER` is explicit, and the Driver Manager
+may pass only the `DRIVER` keyword to the driver. Explicit connection-string
+keys win over DSN values.
+
+When the connection string still carries no `Server`/`Host` (for example the
+Power BI simulator's fixed `DSN=replay;`, or a Driver Manager call that
+stripped the DSN), the sidecar falls back to
+`FLEX_ODBC_TRINO_DEFAULT_CONNECTION`:
 
 ```text
 FLEX_ODBC_TRINO_DEFAULT_CONNECTION=Server=localhost;Port=8081;Catalog=flex_odbc_test;Schema=dbo;UID=test
@@ -286,7 +295,8 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| Connect fails with `08001` "connection string is missing Server" | The connection string has no `Server`/`Host`; set it in the DSN or connection string. |
+| Connect fails with `08001` "connection string is missing Server" | The connection string has no `Server`/`Host`; set it in the DSN or connection string. If the Driver Manager stripped the DSN (for example a `DRIVER=...;DSN=...;` string), set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
+| Power BI reports "no ODBC error information was available" | The Driver Manager can drop the driver's connect diagnostic. Check the sidecar stderr and the DM trace; a `DRIVER=...;DSN=...;` connection string may reach the driver as `DRIVER` only, so set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
 | Connect fails with `HY000` "integrated and certificate authentication require SSL=true" | Add `SSL=true` (or remove `SSL=false`); both families require TLS. |
 | Connect fails with `HY000` "integrated authentication requires KerberosRemoteServiceName" | Add `KerberosRemoteServiceName` (and keytab/ccache/Kerberos settings) to the connection string. |
 | OAuth2 is rejected with `IM001` | OAuth2 provider metadata is not configured or failed validation (check the sidecar stderr warning); set `FLEX_ODBC_TRINO_OAUTH2_ISSUER`, `..._CLIENT_ID`, `..._SCOPE`. |

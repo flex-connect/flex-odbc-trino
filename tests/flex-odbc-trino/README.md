@@ -6,11 +6,11 @@ the Power BI simulator. All services are defined in `docker-compose.yml`
 
 | Container | Host port | Auth | Notes |
 |---|---|---|---|
-| `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalog `flex_odbc_test` (schema `dbo`) and `memory`; used by the Power BI simulator and the default live integration tests |
+| `flex-odbc-trino-anon` | 8081 | none | Anonymous Trino with catalogs `flex_odbc_test` (schema `dbo`), `memory`, `tpch`, and `tpcds`; used by the Power BI simulator and the default live integration tests |
 | `flex-odbc-trino-keycloak` | 8180 | IdP | Keycloak 26 realm `trino`; client `flex-odbc-trino` (secret `trino-test-secret`) and public client `flex-odbc-trino-public`; user `alice` / `alice-password` |
-| `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`alice` / `alice-password`, PBKDF2) |
-| `flex-odbc-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username` |
-| `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)` |
+| `flex-odbc-trino-basic` | 8443 | `PASSWORD` | File password authenticator (`alice` / `alice-password`, PBKDF2); catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
+| `flex-odbc-trino-jwt` | 8444 | `JWT` | Validates Keycloak tokens (JWKS from the container network), issuer `http://localhost:8180/realms/trino`, principal `preferred_username`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
+| `flex-odbc-trino-cert` | 8445 | `CERTIFICATE` | Client certificate signed by the generated test CA; user mapping `CN=(.*)`; catalogs `flex_odbc_test`, `memory`, `tpch`, `tpcds` |
 
 All TLS containers use the generated test CA and server certificate for
 `localhost`/`127.0.0.1` and static container IPs `172.30.0.10-13`.

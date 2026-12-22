@@ -123,7 +123,28 @@ public final class TrinoConnectionString {
     static Config build(
             String connectionString, AuthMaterial auth, Map<String, String> environment)
             throws BackendException {
+        return build(connectionString, auth, environment, TrinoDsn::read);
+    }
+
+    /** Build with an explicit DSN lookup (test seam). */
+    static Config build(
+            String connectionString,
+            AuthMaterial auth,
+            Map<String, String> environment,
+            java.util.function.Function<String, Map<String, String>> dsnLookup)
+            throws BackendException {
         Map<String, String> values = parse(connectionString);
+        String dsn = trimToNull(values.get("DSN"));
+        if (dsn != null && dsnLookup != null) {
+            Map<String, String> dsnValues = dsnLookup.apply(dsn);
+            if (dsnValues != null) {
+                for (Map.Entry<String, String> entry : dsnValues.entrySet()) {
+                    if (trimToNull(values.get(entry.getKey())) == null) {
+                        values.put(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+        }
         if (firstNonEmpty(values.get("Server"), values.get("Host")) == null) {
             String fallback = environment == null
                 ? null
