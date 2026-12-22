@@ -36,10 +36,11 @@ can be changed tomorrow without large rework.
    (`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5) lands. We are not adding a
    sidecar default-server fallback. Confirm that is the right call.
 
-5. **Static cursor / bookmarks / `SQLSetPos`.** Currently forward-only;
-   `supports_static_cursor`, `supports_bookmarks`, and `supports_set_pos` stay
-   false. Should Phase 3 implement a bounded in-memory static snapshot for
-   Power BI/Excel, or keep it deferred?
+5. **Static cursor / bookmarks / `SQLSetPos`.** Implemented: bounded in-memory
+   snapshot with `supports_static_cursor=true` and `supports_bookmarks=true`
+   (bounded by `row_limit` or 100,000 rows); `supports_set_pos` stays false
+   because Trino is read-only. Confirm the 100,000-row bound is acceptable or
+   should be configurable.
 
 6. **Privilege catalogs.** `SQLTablePrivileges` / `SQLColumnPrivileges` return
    empty result sets with the full ODBC schemas. Should Phase 3 query Trino

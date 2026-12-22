@@ -596,6 +596,47 @@ class TrinoIntegrationTest {
     }
 
     @Test
+    void staticCursorAgainstRealTrino() {
+        Session session = connect();
+        try {
+            OperationResponse first = session.backend().execDirect(
+                session.id(), 1,
+                "SELECT customer_id FROM memory.default.customers ORDER BY customer_id",
+                List.of(), 2, 0, true, 4);
+            assertTrue(first.getSuccess(), first.getErrorMessage());
+            assertEquals(2, first.getPage().getRowsCount());
+            assertTrue(first.getPage().getHasMore());
+            assertEquals(1L, first.getPage().getFirstRow());
+            assertEquals(4L, first.getPage().getRowCount());
+            assertEquals(1L, first.getPage().getRows(0).getBookmark());
+
+            OperationResponse startRow = session.backend().fetch(
+                session.id(), 1, 2, 0, 3, 0, 0);
+            assertTrue(startRow.getSuccess(), startRow.getErrorMessage());
+            assertEquals(2, startRow.getPage().getRowsCount());
+            assertEquals(3L, startRow.getPage().getFirstRow());
+            assertEquals(4L, startRow.getPage().getRowCount());
+            assertFalse(startRow.getPage().getHasMore());
+            assertEquals(3L, startRow.getPage().getRows(0).getBookmark());
+
+            OperationResponse bookmark = session.backend().fetch(
+                session.id(), 1, 2, 0, 0, 2, 1);
+            assertTrue(bookmark.getSuccess(), bookmark.getErrorMessage());
+            assertEquals(2, bookmark.getPage().getRowsCount());
+            assertEquals(3L, bookmark.getPage().getFirstRow());
+            assertEquals(3L, bookmark.getPage().getRows(0).getBookmark());
+            assertEquals(4L, bookmark.getPage().getRows(1).getBookmark());
+
+            OperationResponse invalid = session.backend().fetch(
+                session.id(), 1, 2, 0, 0, 99, 0);
+            assertFalse(invalid.getSuccess());
+            assertEquals("HY111", invalid.getSqlState());
+        } finally {
+            session.backend().disconnect(session.id());
+        }
+    }
+
+    @Test
     void errorSqlStatesAndDiagnosticsAgainstRealTrino() {
         Session session = connect();
         try {

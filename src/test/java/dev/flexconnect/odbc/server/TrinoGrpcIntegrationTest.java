@@ -109,7 +109,8 @@ class TrinoGrpcIntegrationTest {
             assertTrue(hello.getHello().getSupportsTypeInfo());
             assertTrue(hello.getHello().getSupportsGetInfoAdvertisement());
             assertTrue(hello.getHello().getSupportsTxnCapable());
-            assertFalse(hello.getHello().getSupportsStaticCursor());
+            assertTrue(hello.getHello().getSupportsStaticCursor());
+            assertTrue(hello.getHello().getSupportsBookmarks());
             assertFalse(hello.getHello().getSupportsSetPos());
 
             assertTrue(client.call(GrpcTestSupport.allocEnv(2)).getOperation().getSuccess());

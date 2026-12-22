@@ -232,8 +232,8 @@ class TrinoBackendTest {
         assertTrue(hello.getSupportsAuthMaterial());
         assertTrue(hello.getSupportsAuthConfig());
         assertTrue(hello.getSupportsWideDecimal());
-        assertFalse(hello.getSupportsStaticCursor());
-        assertFalse(hello.getSupportsBookmarks());
+        assertTrue(hello.getSupportsStaticCursor());
+        assertTrue(hello.getSupportsBookmarks());
         assertFalse(hello.getSupportsSetPos());
         assertFalse(hello.getSupportsOutputParameters());
         assertFalse(hello.getSupportsAuthRefresh());
@@ -428,6 +428,81 @@ class TrinoBackendTest {
             id, 1, "delete from t", List.of(), 2, 0, false, 0);
         assertTrue(unavailable.getSuccess(), unavailable.getErrorMessage());
         assertTrue(unavailable.getAffectedRowsUnavailable());
+    }
+
+    @Test
+    void staticCursorSupportsStartRowBookmarksAndRowLimit() {
+        FakeDb db = new FakeDb();
+        TrinoBackend backend = backend(db);
+        long id = backend.allocConnect().getConnectionId();
+        assertTrue(backend.connect(id, CONNECTION_STRING, null).getSuccess());
+
+        OperationResponse first = backend.execDirect(
+            id, 1, "select v from t", List.of(), 2, 0, true, 0);
+        assertTrue(first.getSuccess(), first.getErrorMessage());
+        assertEquals(2, first.getPage().getRowsCount());
+        assertTrue(first.getPage().getHasMore());
+        assertEquals(1L, first.getPage().getFirstRow());
+        assertEquals(3L, first.getPage().getRowCount());
+        assertEquals(1L, first.getPage().getRows(0).getBookmark());
+        assertEquals(2L, first.getPage().getRows(1).getBookmark());
+
+        OperationResponse startRow = backend.fetch(id, 1, 2, 0, 2, 0, 0);
+        assertTrue(startRow.getSuccess(), startRow.getErrorMessage());
+        assertEquals(2, startRow.getPage().getRowsCount());
+        assertFalse(startRow.getPage().getHasMore());
+        assertEquals(2L, startRow.getPage().getFirstRow());
+        assertEquals(3L, startRow.getPage().getRowCount());
+        assertEquals("b", startRow.getPage().getRows(0).getCells(0).getValue().getText());
+        assertEquals(2L, startRow.getPage().getRows(0).getBookmark());
+
+        OperationResponse bookmark = backend.fetch(id, 1, 2, 0, 0, 2, 1);
+        assertTrue(bookmark.getSuccess(), bookmark.getErrorMessage());
+        assertEquals(1, bookmark.getPage().getRowsCount());
+        assertEquals(3L, bookmark.getPage().getFirstRow());
+        assertEquals("c", bookmark.getPage().getRows(0).getCells(0).getValue().getText());
+
+        OperationResponse beforeFirst = backend.fetch(id, 1, 2, 0, 0, 1, -1);
+        assertTrue(beforeFirst.getSuccess(), beforeFirst.getErrorMessage());
+        assertEquals(0, beforeFirst.getPage().getRowsCount());
+        assertEquals(0L, beforeFirst.getPage().getFirstRow());
+        assertEquals(3L, beforeFirst.getPage().getRowCount());
+
+        OperationResponse pastEnd = backend.fetch(id, 1, 2, 0, 10, 0, 0);
+        assertTrue(pastEnd.getSuccess(), pastEnd.getErrorMessage());
+        assertEquals(0, pastEnd.getPage().getRowsCount());
+        assertEquals(10L, pastEnd.getPage().getFirstRow());
+        assertEquals(3L, pastEnd.getPage().getRowCount());
+
+        OperationResponse invalidBookmark = backend.fetch(id, 1, 2, 0, 0, 4, 0);
+        assertFalse(invalidBookmark.getSuccess());
+        assertEquals("HY111", invalidBookmark.getSqlState());
+        assertEquals(111, invalidBookmark.getDiagnostics(0).getNativeError());
+
+        FakeDb limitedDb = new FakeDb();
+        TrinoBackend limitedBackend = backend(limitedDb);
+        long limitedId = limitedBackend.allocConnect().getConnectionId();
+        assertTrue(limitedBackend.connect(limitedId, CONNECTION_STRING, null).getSuccess());
+        OperationResponse limited = limitedBackend.execDirect(
+            limitedId, 1, "select v from t", List.of(), 10, 0, true, 2);
+        assertTrue(limited.getSuccess(), limited.getErrorMessage());
+        assertEquals(2, limited.getPage().getRowsCount());
+        assertEquals(2L, limited.getPage().getRowCount());
+        assertFalse(limited.getPage().getHasMore());
+    }
+
+    @Test
+    void forwardCursorStillRejectsStartRow() {
+        FakeDb db = new FakeDb();
+        TrinoBackend backend = backend(db);
+        long id = backend.allocConnect().getConnectionId();
+        assertTrue(backend.connect(id, CONNECTION_STRING, null).getSuccess());
+        OperationResponse first = backend.execDirect(
+            id, 1, "select v from t", List.of(), 2, 0, false, 0);
+        assertTrue(first.getSuccess(), first.getErrorMessage());
+        OperationResponse startRow = backend.fetch(id, 1, 2, 0, 1, 0, 0);
+        assertFalse(startRow.getSuccess());
+        assertEquals("HYC00", startRow.getSqlState());
     }
 
     @Test

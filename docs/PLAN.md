@@ -5,9 +5,9 @@ info/enumeration; OAuth2 metadata, Kerberos/integrated and file-based
 certificate auth, diagnostics, and hardening), with phase 4 documentation,
 registration, and release checklist in place. Remaining decisions and
 optional work are tracked in `docs/OPEN_QUESTIONS.md` (certificate store
-source, static cursors, privilege catalogs, H2 fixture removal, release
-version, Power BI validation). Revised after the first plan review; see §9
-for the review findings that changed this plan.
+source, privilege catalogs, H2 fixture removal, release version, Power BI
+validation). Revised after the first plan review; see §9 for the review
+findings that changed this plan.
 
 ## 1. Goal and scope
 
@@ -365,8 +365,8 @@ after a session exists (the host owns transport SQLSTATEs).
   one-row lookahead buffer. Check the cancel token between rows. Estimate
   encoded size incrementally (avoid O(n²) full serialization for large
   pages).
-- `fetch`: continue the forward-only cursor; `start_row`/`bookmark` only when
-  a static cursor is advertised (not in phase 1).
+- `fetch`: continue the forward-only cursor; `start_row`/`bookmark` address a
+  static snapshot when the execute requested one (implemented in phase 3).
 - `free_cursor`: close the `ResultSet`/`Statement`, keep prepared text and
   attributes. `free_stmt`: close everything for the statement.
 - `disconnect`/`free_connect`/`free_env`: close the JDBC connection and its
@@ -401,9 +401,14 @@ after a session exists (the host owns transport SQLSTATEs).
   remaining results for `more_results`. Implemented.
 - `set_pos`: Trino result sets are read-only; advertise
   `supports_set_pos=false` and answer `HYC00`.
-- Static cursor/bookmarks: phase 1 advertise false (forward-only). Phase 3
-  optional bounded static snapshot (materialize up to `row_limit` rows) if
-  Power BI/Excel needs scrollable cursors; document the memory bound.
+- Static cursor/bookmarks: implemented as a bounded in-memory snapshot
+  (`TrinoStaticCursor`). `supports_static_cursor` and `supports_bookmarks` are
+  true; `supports_set_pos` stays false (read-only snapshot). The snapshot is
+  bounded by `row_limit` when set, otherwise by `MAX_SNAPSHOT_ROWS = 100_000`
+  (exceeding the hard bound fails the execute with `HY000`). Pages report
+  `first_row`/`row_count`, rows carry 1-based `bookmark`s, and `start_row`/
+  `bookmark`+`bookmark_offset` positioning is supported (`HY111` for a
+  bookmark outside the snapshot).
 
 ### 3.8 Catalog functions
 
@@ -568,8 +573,8 @@ ones:
 | `supports_cancel` | true | `Statement.cancel()` watcher |
 | `supports_auth_material` | true | anonymous/basic/uid-only/bearer |
 | `supports_auth_config` | true | backend-driven accepted methods list |
-| `supports_static_cursor` | false | phase 3 optional bounded snapshot |
-| `supports_bookmarks` | false | requires static cursor |
+| `supports_static_cursor` | true (phase 3) | bounded in-memory snapshot |
+| `supports_bookmarks` | true (phase 3) | 1-based snapshot bookmarks |
 | `supports_set_pos` | false | Trino is read-only |
 | `supports_output_parameters` | false | Trino has no output params |
 | `supports_auth_refresh` | false | Trino JDBC token is fixed at connect |
@@ -680,7 +685,8 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   keystore and the Windows CNG store path keeps non-exportable keys.
   Advertised as `CERTIFICATE` and `supports_certificate_auth=true` (see
   `docs/OPEN_QUESTIONS.md`).
-- Optional bounded static cursor/bookmarks if Power BI/Excel needs them.
+- Bounded static cursor/bookmarks (implemented; `MAX_SNAPSHOT_ROWS = 100_000`
+  when no `row_limit` is set; `supports_set_pos` remains false).
 - Privilege catalogs via `information_schema` if needed.
 - Performance: page size, fetch behavior, memory bounds, large results.
 - Hardening (implemented): Trino error codes travel as diagnostic

@@ -270,6 +270,8 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 | Catalog calls show `row_count` 0 on the first page | Catalog rows stream from Trino; `row_count` becomes exact on the final page. |
 | `{call ...}` or `{guid ...}` returns `HYC00` | Trino has no stored procedures or GUID literal type. |
 | Multi-statement text executes sequentially | The sidecar splits top-level semicolons and serves later results via `SQLMoreResults`. |
+| Static cursor fails with `HY000` snapshot limit | Static cursors materialize in memory; set `SQL_ATTR_MAX_ROWS` (`row_limit`) or use a forward-only cursor. The hard bound is 100,000 rows. |
+| `SQLSetPos` returns `HYC00` | Trino result sets are read-only; static snapshots support scroll/bookmark fetches only. |
 | `mvn` intermittently fails with missing classes under `target\classes` | A concurrent IDE Java build (VS Code JDT LS) is rewriting the output directory; retry or build in a clean checkout. |
 
 ## Release

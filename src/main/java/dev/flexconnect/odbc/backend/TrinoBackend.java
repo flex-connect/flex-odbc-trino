@@ -14,6 +14,7 @@ import dev.flexconnect.odbc.backend.trino.TrinoPageSource;
 import dev.flexconnect.odbc.backend.trino.TrinoParameters;
 import dev.flexconnect.odbc.backend.trino.TrinoSqlStates;
 import dev.flexconnect.odbc.backend.trino.TrinoSqlText;
+import dev.flexconnect.odbc.backend.trino.TrinoStaticCursor;
 import dev.flexconnect.odbc.backend.trino.TrinoTypeMapper;
 import dev.flexconnect.odbc.model.CancelToken;
 import dev.flexconnect.odbc.model.DataCell;
@@ -110,6 +111,8 @@ public final class TrinoBackend implements SidecarBackend {
         String preparedSql;
         TrinoPageSource reader;
         Statement activeStatement;
+        boolean staticMode;
+        long rowLimit;
         final Deque<BatchStatement> batch = new ArrayDeque<>();
         final Map<Integer, Long> attributes = new HashMap<>();
     }
@@ -146,8 +149,8 @@ public final class TrinoBackend implements SidecarBackend {
             .setSupportsCancel(true)
             .setSupportsAuthMaterial(true)
             .setSupportsAuthConfig(true)
-            .setSupportsStaticCursor(false)
-            .setSupportsBookmarks(false)
+            .setSupportsStaticCursor(true)
+            .setSupportsBookmarks(true)
             .setSupportsSetPos(false)
             .setSupportsOutputParameters(false)
             .setSupportsAuthRefresh(false)
@@ -529,9 +532,6 @@ public final class TrinoBackend implements SidecarBackend {
         if (connection == null || !connection.connected) {
             return ResponseFactory.failure("08003", "connection not open");
         }
-        if (staticCursor) {
-            return ResponseFactory.failure("HYC00", "static cursors are not supported");
-        }
         StatementState state = statements.computeIfAbsent(
             new Key(connectionId, statementId), key -> new StatementState());
         closeCursor(state);
@@ -548,7 +548,7 @@ public final class TrinoBackend implements SidecarBackend {
             }
             List<BatchStatement> plan = planStatements(translated, parameters);
             return executePlan(
-                connectionId, connection, state, plan, maxRows, maxBytes, rowLimit);
+                connectionId, connection, state, plan, maxRows, maxBytes, rowLimit, staticCursor);
         } catch (BackendException error) {
             return failure(error);
         }
@@ -579,9 +579,6 @@ public final class TrinoBackend implements SidecarBackend {
         if (connection == null || !connection.connected) {
             return ResponseFactory.failure("08003", "connection not open");
         }
-        if (staticCursor) {
-            return ResponseFactory.failure("HYC00", "static cursors are not supported");
-        }
         StatementState state = statements.get(new Key(connectionId, statementId));
         if (state == null || state.preparedSql == null) {
             return ResponseFactory.failure("HY010", "statement is not prepared");
@@ -592,7 +589,7 @@ public final class TrinoBackend implements SidecarBackend {
             List<BatchStatement> plan = planStatements(
                 TrinoSqlText.split(state.preparedSql), parameters);
             return executePlan(
-                connectionId, connection, state, plan, maxRows, maxBytes, rowLimit);
+                connectionId, connection, state, plan, maxRows, maxBytes, rowLimit, staticCursor);
         } catch (BackendException error) {
             return failure(error);
         }
@@ -660,7 +657,10 @@ public final class TrinoBackend implements SidecarBackend {
             List<BatchStatement> plan,
             int maxRows,
             int maxBytes,
-            long rowLimit) {
+            long rowLimit,
+            boolean staticCursor) {
+        state.staticMode = staticCursor;
+        state.rowLimit = rowLimit;
         if (plan.isEmpty()) {
             return ResponseFactory.success(connectionId);
         }
@@ -670,7 +670,7 @@ public final class TrinoBackend implements SidecarBackend {
         BatchStatement first = plan.get(0);
         OperationResponse reply = executeSingle(
             connectionId, connection, state, first.sql(), first.parameters(),
-            maxRows, maxBytes, rowLimit);
+            maxRows, maxBytes, rowLimit, staticCursor);
         if (!reply.getSuccess() && !"HY008".equals(reply.getSqlState())) {
             state.batch.clear();
         }
@@ -685,7 +685,8 @@ public final class TrinoBackend implements SidecarBackend {
             List<Parameter> parameters,
             int maxRows,
             int maxBytes,
-            long rowLimit) {
+            long rowLimit,
+            boolean staticCursor) {
         Statement jdbcStatement = null;
         try {
             boolean hasResult;
@@ -729,6 +730,33 @@ public final class TrinoBackend implements SidecarBackend {
                 return ResponseFactory.success(connectionId);
             }
             ResultSchema schema = TrinoTypeMapper.schema(rows.getMetaData());
+            if (staticCursor) {
+                TrinoStaticCursor cursor;
+                try (CancelWatcher watcher = new CancelWatcher(jdbcStatement, cancel)) {
+                    cursor = TrinoStaticCursor.materialize(
+                        rows, schema, rowLimit, TrinoStaticCursor.MAX_SNAPSHOT_ROWS, cancel);
+                }
+                if (cursor == null) {
+                    closeQuietly(jdbcStatement);
+                    return cancelled();
+                }
+                try {
+                    rows.close();
+                } catch (SQLException ignored) {
+                    // Best-effort close.
+                }
+                closeQuietly(jdbcStatement);
+                DataPage page = cursor.nextPage(maxRows, maxBytes, cancel);
+                if (page == null) {
+                    return cancelled();
+                }
+                statementState.reader = cursor;
+                statementState.activeStatement = null;
+                return ResponseFactory.success(
+                    connectionId,
+                    ResultProjection.toResult(schema),
+                    ResultProjection.toPage(page));
+            }
             TrinoPageReader reader = new TrinoPageReader(rows, jdbcStatement, schema);
             DataPage page;
             try (CancelWatcher watcher = new CancelWatcher(jdbcStatement, cancel)) {
@@ -788,15 +816,50 @@ public final class TrinoBackend implements SidecarBackend {
         if (connection == null || !connection.connected) {
             return ResponseFactory.failure("08003", "connection not open");
         }
-        if (startRow > 0 || bookmark != 0) {
-            return ResponseFactory.failure("HYC00", "static cursors are not supported");
-        }
         StatementState state = statements.get(new Key(connectionId, statementId));
         if (state == null || state.reader == null) {
+            if (startRow > 0 || bookmark != 0) {
+                return ResponseFactory.failure("HYC00", "static cursors are not supported");
+            }
             return ResponseFactory.successWithPage(
                 connectionId, ResultProjection.toPage(DataPage.EMPTY));
         }
         TrinoPageSource reader = state.reader;
+        if (reader instanceof TrinoStaticCursor staticCursor) {
+            long total = staticCursor.rowCount();
+            DataPage page;
+            if (bookmark != 0) {
+                if (bookmark < 0 || bookmark > total) {
+                    return ResponseFactory.failureWithRecord(
+                        "HY111", "invalid bookmark value", 111, bookmark, 0, "");
+                }
+                long target;
+                try {
+                    target = Math.addExact(bookmark, bookmarkOffset);
+                } catch (ArithmeticException overflow) {
+                    target = bookmarkOffset > 0 ? Long.MAX_VALUE : Long.MIN_VALUE;
+                }
+                if (target < 1) {
+                    page = new DataPage(List.of(), false, 0, total);
+                } else if (target > total) {
+                    page = new DataPage(List.of(), false, target, total);
+                } else {
+                    page = staticCursor.pageAt(maxRows, maxBytes, target, cancel);
+                }
+            } else if (startRow > 0) {
+                page = staticCursor.pageAt(maxRows, maxBytes, startRow, cancel);
+            } else {
+                page = staticCursor.nextPage(maxRows, maxBytes, cancel);
+            }
+            if (page == null) {
+                return cancelled();
+            }
+            return ResponseFactory.successWithPage(
+                connectionId, ResultProjection.toPage(page));
+        }
+        if (startRow > 0 || bookmark != 0) {
+            return ResponseFactory.failure("HYC00", "static cursors are not supported");
+        }
         DataPage page;
         try (CancelWatcher watcher = state.activeStatement == null
                 ? null : new CancelWatcher(state.activeStatement, cancel)) {
@@ -840,7 +903,7 @@ public final class TrinoBackend implements SidecarBackend {
         BatchStatement next = state.batch.peekFirst();
         OperationResponse reply = executeSingle(
             connectionId, connection, state, next.sql(), next.parameters(),
-            maxRows, maxBytes, 0);
+            maxRows, maxBytes, state.rowLimit, state.staticMode);
         if (reply.getSuccess()) {
             state.batch.pollFirst();
         } else if (!"HY008".equals(reply.getSqlState())) {
