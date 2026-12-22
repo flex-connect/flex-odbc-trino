@@ -289,6 +289,15 @@ When no OAuth2 key is set or the configuration is invalid, the sidecar does
 not advertise OAuth2. A malformed configuration is logged to stderr (without
 values) and fails closed.
 
+**Design decision (see [`docs/OAUTH2.md`](docs/OAUTH2.md)).** The host stays
+on generic IdP-direct flows (authorization code, client credentials, device
+code) and refreshes at the IdP token endpoint; the sidecar returns IdP
+metadata and never maps Trino's `x_redirect_server`/`x_token_server` to IdP
+endpoints. The baseline configuration is `oauth2.issuer` (or
+`oauth2.discovery_url`) plus `oauth2.client_id`; the host performs OIDC
+discovery. Optional 401-challenge discovery (`oauth2.discover=true`, Trino
+484+) and reconnect-based `refreshAuth` are decided but not yet implemented.
+
 ### Integrated and certificate authentication
 
 - **Integrated (Kerberos):** the sidecar maps `IntegratedAuth` to Trino JDBC's

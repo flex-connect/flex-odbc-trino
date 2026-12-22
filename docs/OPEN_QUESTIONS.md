@@ -20,25 +20,33 @@ can be changed tomorrow without large rework.
    ambient ticket cache/keytab). Confirm this is the intended Trino
    interpretation rather than ADR 0011's Windows SSPI behavior.
 
-3. **OAuth2 configuration contract.** Provider metadata is configured in the
-   sidecar `--config` properties file using the sidecar-level `oauth2.*` keys
-   with OAuth2/OIDC standard snake_case names (`oauth2.issuer`,
-   `oauth2.discovery_url`, `oauth2.authorization_endpoint`,
-   `oauth2.token_endpoint`, `oauth2.device_authorization_endpoint`,
-   `oauth2.redirect_uri`, `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`,
-   `oauth2.default_flow`, `oauth2.client_auth`, `oauth2.http_timeout_ms`,
-   `oauth2.interactive_timeout_ms`); the Trino JDBC names `oauth2ClientId`,
-   `oauth2Scope`, and `oauth2TokenEndpoint` override the corresponding
-   `oauth2.*` values. The `FLEX_ODBC_TRINO_OAUTH2_*` environment variables are
-   removed. `oauth2ClientId`/`oauth2.client_id` is required when OAuth2 is
-   enabled; an invalid configuration fails closed (OAuth2 omitted, warning on
-   stderr). The sidecar needs this metadata because the host, not Trino JDBC,
-   runs the interactive OAuth2 flow: the host reads `AuthConfigResponse.oauth2`
-   and sends the resulting token as `OAuth2Auth.access_token`, so Trino JDBC's
-   own OAuth2 discovery is not used. `OAuth2Provider.token_response_fields`
-   (optional in the proto; defaults to RFC 6749 §5.1 names with
-   relative-seconds expiry) is not exposed yet. Confirm the key names and
-   whether token-response field-name overrides are needed.
+3. **OAuth2 configuration contract (resolved 2026-12-22; see
+   `docs/OAUTH2.md`).** The host stays on generic IdP-direct flows
+   (authorization code, client credentials, device code) and refreshes at the
+   IdP token endpoint; the sidecar returns IdP metadata and never maps Trino's
+   `x_redirect_server`/`x_token_server` to IdP endpoints. Baseline sidecar
+   config is `oauth2.issuer` (or `oauth2.discovery_url`) plus
+   `oauth2.client_id`; the host performs OIDC discovery. Optional 401-challenge
+   discovery (`oauth2.discover=true`) fills `token_endpoint` and
+   `default_scope` on Trino 484+ and `authorization_endpoint` via the
+   `x_redirect_server` 303 `Location`. `oauth2.client_id` is the host's own
+   client registration and is not discoverable; `OAuth2ClientSecret` stays
+   host-side. The sidecar-level `oauth2.*` keys keep the OAuth2/OIDC standard
+   snake_case names (`oauth2.issuer`, `oauth2.discovery_url`,
+   `oauth2.authorization_endpoint`, `oauth2.token_endpoint`,
+   `oauth2.device_authorization_endpoint`, `oauth2.redirect_uri`,
+   `oauth2.client_id`, `oauth2.scope`, `oauth2.flows`, `oauth2.default_flow`,
+   `oauth2.client_auth`, `oauth2.http_timeout_ms`,
+   `oauth2.interactive_timeout_ms`, plus `oauth2.discover`); the Trino JDBC
+   names `oauth2ClientId`, `oauth2Scope`, and `oauth2TokenEndpoint` override
+   the corresponding `oauth2.*` values. The `FLEX_ODBC_TRINO_OAUTH2_*`
+   environment variables are removed. `oauth2ClientId`/`oauth2.client_id` is
+   required when OAuth2 is enabled; an invalid configuration fails closed
+   (OAuth2 omitted, warning on stderr). `OAuth2Provider.token_response_fields`
+   is still not exposed. Remaining OAuth2 decisions are listed in
+   `docs/OAUTH2.md` §9 (discovery default, `required = OAUTH2`, mid-query
+   refresh, client credentials without a refresh token, multi-server config,
+   device code).
 
 4. **Harness/simulator connection strings.** The prebuilt harness and the
    Power BI simulator use fixed `DSN=replay`/`queries`/`parameters` strings
