@@ -97,14 +97,21 @@ existing `flex-odbc` key. For host-launched mode the key needs:
 
 ```text
 Driver                  = C:\Program Files\flex-odbc\flex_odbc.dll
+Setup                   = C:\Program Files\flex-odbc\flex_odbc_setup.dll
+SetupSchema             = C:\path\to\flex-odbc-trino\config\setup-schema.json
 ProtocolType            = protobuf
 SidecarLaunchExecutable = C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot\bin\java.exe
-SidecarLaunchArgs       = -jar "C:\path\to\flex-odbc-trino-sidecar.jar"
+SidecarLaunchArgs       = -jar "C:\path\to\flex-odbc-trino\target\flex-odbc-trino-sidecar.jar"
 SidecarLaunchTimeoutMs  = 30000
 SidecarIdleTimeoutMs    = 300000
 TransportMaxCallMs      = 3600000
 SqlDialect              = ansi
 ```
+
+`config/setup-schema.json` is the Trino setup dialog schema (Server, Port,
+Catalog, Schema, UID, PWD, SSL/truststore, AccessToken, certificate, and
+Kerberos fields). The installed `C:\Program Files\flex-odbc\config\setup-schema.json`
+is the SQL Server sample schema and does not show Catalog/Schema.
 
 `SqlDialect=ansi` is required: the host's default `tsql` profile rewrites
 `[identifier]` and `TOP`, which are not Trino syntax. The `ansi` profile
@@ -291,6 +298,7 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 | Static cursor fails with `HY000` snapshot limit | Static cursors materialize in memory; set `SQL_ATTR_MAX_ROWS` (`row_limit`) or use a forward-only cursor. The hard bound is 100,000 rows. |
 | `SQLSetPos` returns `HYC00` | Trino result sets are read-only; static snapshots support scroll/bookmark fetches only. |
 | `mvn` intermittently fails with missing classes under `target\classes` | A concurrent IDE Java build (VS Code JDT LS) is rewriting the output directory; retry or build in a clean checkout. |
+| ODBC Administrator Test button seems to do nothing and `SQL.LOG` stays empty | The driver's Configure dialog Test button uses the host's in-process test path, not the Driver Manager, so it writes no DM trace; its result is the inline status text at the bottom of the dialog. Use 64-bit `C:\Windows\System32\odbcad32.exe` (the driver is 64-bit), and use a DM client (for example `DSN=trino` from a 64-bit app) when you need a DM trace. |
 
 ## Power BI simulator and auth stack
 

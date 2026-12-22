@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "name": "Connection",
+      "properties": [
+        {
+          "key": "Server",
+          "label": "Server",
+          "type": "string",
+          "default": "localhost",
+          "help": "Trino coordinator host name or address."
+        },
+        {
+          "key": "Port",
+          "label": "Port",
+          "type": "int",
+          "default": 8080,
+          "min": 1,
+          "max": 65535,
+          "help": "Trino coordinator port (8080 HTTP, 443 HTTPS, or 8081 for the local test stack)."
+        },
+        {
+          "key": "Catalog",
+          "label": "Catalog",
+          "type": "string",
+          "help": "Optional default catalog (for example flex_odbc_test)."
+        },
+        {
+          "key": "Schema",
+          "label": "Schema",
+          "type": "string",
+          "help": "Optional default schema (requires Catalog; for example dbo)."
+        },
+        {
+          "key": "UID",
+          "label": "User",
+          "type": "string",
+          "default": "flex-odbc",
+          "help": "Trino user name."
+        },
+        {
+          "key": "PWD",
+          "label": "Password",
+          "type": "password",
+          "help": "Basic-auth password; never persisted."
+        },
+        {
+          "key": "SSL",
+          "label": "SSL",
+          "type": "bool",
+          "default": false,
+          "help": "Use HTTPS to the Trino coordinator."
+        },
+        {
+          "key": "SSLVerification",
+          "label": "SSL verification",
+          "type": "string",
+          "default": "FULL",
+          "help": "FULL, CA, or NONE."
+        },
+        {
+          "key": "SSLTrustStorePath",
+          "label": "Truststore path",
+          "type": "string",
+          "help": "PKCS#12/JKS truststore for the Trino server certificate."
+        },
+        {
+          "key": "SSLTrustStorePassword",
+          "label": "Truststore password",
+          "type": "password",
+          "help": "Truststore password; never persisted."
+        },
+        {
+          "key": "SSLTrustStoreType",
+          "label": "Truststore type",
+          "type": "string",
+          "default": "PKCS12"
+        },
+        {
+          "key": "AccessToken",
+          "label": "Access token",
+          "type": "password",
+          "help": "JWT bearer token for Trino JWT authentication; never persisted."
+        },
+        {
+          "key": "CertificateFile",
+          "label": "Client certificate file",
+          "type": "string",
+          "help": "Absolute path to a PKCS#12 container or PEM certificate chain."
+        },
+        {
+          "key": "CertificateKeyFile",
+          "label": "Client key file",
+          "type": "string",
+          "help": "Absolute path to the PEM private key when not in the certificate file."
+        },
+        {
+          "key": "CertificatePassword",
+          "label": "Certificate password",
+          "type": "password",
+          "help": "Passphrase for the PKCS#12 container or encrypted PEM key; never persisted."
+        },
+        {
+          "key": "KerberosRemoteServiceName",
+          "label": "Kerberos service name",
+          "type": "string",
+          "help": "Trino Kerberos service name (for example trino)."
+        },
+        {
+          "key": "KerberosPrincipal",
+          "label": "Kerberos principal",
+          "type": "string",
+          "help": "Kerberos principal (for example user@EXAMPLE.COM)."
+        }
+      ]
+    }
+  ]
+}

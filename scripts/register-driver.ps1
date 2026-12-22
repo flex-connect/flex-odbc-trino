@@ -58,7 +58,7 @@ $JavaExe = (Resolve-Path -LiteralPath $JavaExe -ErrorAction Stop).Path
 $installDir = 'C:\Program Files\flex-odbc'
 $hostDll = Join-Path $installDir 'flex_odbc.dll'
 $setupDll = Join-Path $installDir 'flex_odbc_setup.dll'
-$setupSchema = Join-Path $installDir 'config\setup-schema.json'
+$setupSchema = Join-Path $repoRoot 'config\setup-schema.json'
 
 $keyPath = "HKLM:\SOFTWARE\ODBC\ODBCINST.INI\$DriverName"
 $driversPath = 'HKLM:\SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers'
