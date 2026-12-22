@@ -373,7 +373,7 @@ class TrinoIntegrationTest {
             assertEquals(0, procedureColumns.getPage().getRowsCount());
             OperationResponse tablePrivileges = session.backend().getTablePrivileges(
                 session.id(), 2, "memory", "default", "flex_odbc_p2_types", 10, 0);
-            assertTrue(tablePrivileges.getSuccess());
+            assertTrue(tablePrivileges.getSuccess(), tablePrivileges.getErrorMessage());
             assertEquals(7, tablePrivileges.getResult().getColumnsCount());
             assertEquals(0, tablePrivileges.getPage().getRowsCount());
             OperationResponse columnPrivileges = session.backend().getColumnPrivileges(

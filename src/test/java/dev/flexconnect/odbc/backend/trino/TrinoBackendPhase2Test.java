@@ -46,6 +46,7 @@ class TrinoBackendPhase2Test {
         boolean readOnly;
         boolean setReadOnlyCalled;
         Supplier<ResultSet> defaultResult;
+        Supplier<ResultSet> preparedQueryResult;
         ParameterMetaData parameterMetaData;
         String lastTablesCatalog;
         String lastTablesSchema;
@@ -157,6 +158,15 @@ class TrinoBackendPhase2Test {
                     Supplier<ResultSet> supplier = results.get(sql);
                     current[0] = supplier == null ? defaultResult.get() : supplier.get();
                     return true;
+                })
+                .on("executeQuery", (p, a) -> {
+                    if (preparedQueryResult != null) {
+                        current[0] = preparedQueryResult.get();
+                    } else {
+                        Supplier<ResultSet> supplier = results.get(sql);
+                        current[0] = supplier == null ? emptyResult() : supplier.get();
+                    }
+                    return current[0];
                 })
                 .on("getResultSet", (p, a) -> current[0])
                 .on("getUpdateCount", (p, a) -> -1)
@@ -632,6 +642,43 @@ class TrinoBackendPhase2Test {
             assertEquals(0, reply.getPage().getRowsCount(), "case " + index);
             assertEquals(0L, reply.getPage().getRowCount(), "case " + index);
         }
+    }
+
+    @Test
+    void tablePrivilegesQueryInformationSchema() {
+        FakeDb db = new FakeDb();
+        ResultSetMetaData meta = FakeJdbc.meta(
+            new FakeJdbc.ColumnDef("table_catalog", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("table_schema", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("table_name", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("grantor", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("grantee", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("privilege_type", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable),
+            new FakeJdbc.ColumnDef("is_grantable", Types.VARCHAR, "varchar", 0, 0,
+                ResultSetMetaData.columnNullable));
+        db.preparedQueryResult = () -> FakeJdbc.resultSet(meta, List.<Object[]>of(
+            new Object[] {"memory", "default", "customers", "admin", "alice", "SELECT", "YES"}));
+        Session session = connect(db);
+        OperationResponse reply = session.backend().getTablePrivileges(
+            session.id(), 1, null, "def%", "cust%", 10, 4096);
+        assertTrue(reply.getSuccess(), reply.getErrorMessage());
+        assertEquals(7, reply.getResult().getColumnsCount());
+        assertEquals(1, reply.getPage().getRowsCount());
+        assertEquals("memory", cellText(reply, 0, 0));
+        assertEquals("customers", cellText(reply, 0, 2));
+        assertEquals("alice", cellText(reply, 0, 4));
+        assertEquals("SELECT", cellText(reply, 0, 5));
+        assertEquals("YES", cellText(reply, 0, 6));
+        assertTrue(db.executed.get(0).contains("table_privileges"), db.executed.get(0));
+        assertTrue(db.executed.get(0).contains("\"memory\".information_schema"),
+            db.executed.get(0));
+        assertEquals(List.of("def%", "cust%"), db.bound);
     }
 
     @Test

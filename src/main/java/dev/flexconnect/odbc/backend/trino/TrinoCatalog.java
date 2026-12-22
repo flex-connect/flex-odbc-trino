@@ -273,6 +273,18 @@ public final class TrinoCatalog {
                 : nullability == ColumnSpec.NO_NULLS ? "NO" : ""));
     }
 
+    /** Map one {@code information_schema.table_privileges} row to its seven ODBC columns. */
+    public static DataRow tablePrivilegeRow(ResultSet rows) throws SQLException {
+        return DataRow.of(
+            textOrNull(rows.getString(1)),
+            textOrNull(rows.getString(2)),
+            textOrNull(rows.getString(3)),
+            textOrNull(rows.getString(4)),
+            textOrNull(rows.getString(5)),
+            textOrNull(rows.getString(6)),
+            textOrNull(rows.getString(7)));
+    }
+
     /** Map a Trino table type to the ODBC {@code TABLE_TYPE} vocabulary. */
     public static String odbcTableType(String trinoType) {
         if (trinoType == null) {

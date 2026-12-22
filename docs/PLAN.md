@@ -438,9 +438,12 @@ Plan:
   tools proceed.
 - `SQLProcedures`, `SQLProcedureColumns`: Trino has no procedures; return
   empty result sets with the 8/19 ODBC columns.
-- `SQLTablePrivileges`, `SQLColumnPrivileges`: return empty result sets with
-  the 7/8 ODBC columns; querying `information_schema` privileges per catalog
-  is optional later work (phase 3 if needed).
+- `SQLTablePrivileges`: implemented in phase 3 by querying
+  `<catalog>.information_schema.table_privileges` (catalog literal or the
+  connection's current catalog; schema/table are patterns; `HY009` for null
+  arguments under `SQL_ATTR_METADATA_ID`), streaming bounded pages.
+  `SQLColumnPrivileges`: Trino 483 has no `column_privileges` relation; returns
+  an empty result set with the 8 ODBC columns.
 - Catalog replies report `first_row`/`row_count` and stream from the JDBC
   `ResultSet` page by page (do not materialize the whole result through
   `CatalogPageProvider`).
@@ -687,7 +690,9 @@ flex_odbc_test.dll`) remains the host for direct no-DM debugging.
   `docs/OPEN_QUESTIONS.md`).
 - Bounded static cursor/bookmarks (implemented; `MAX_SNAPSHOT_ROWS = 100_000`
   when no `row_limit` is set; `supports_set_pos` remains false).
-- Privilege catalogs via `information_schema` if needed.
+- Privilege catalogs: `SQLTablePrivileges` implemented via
+  `information_schema.table_privileges`; `SQLColumnPrivileges` stays empty
+  because Trino 483 exposes no `column_privileges` relation.
 - Performance: page size, fetch behavior, memory bounds, large results.
 - Hardening (implemented): Trino error codes travel as diagnostic
   `native_error` records (`failureWithRecord`), `Catalog ... not found` maps

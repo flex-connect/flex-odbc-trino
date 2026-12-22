@@ -42,9 +42,11 @@ can be changed tomorrow without large rework.
    because Trino is read-only. Confirm the 100,000-row bound is acceptable or
    should be configurable.
 
-6. **Privilege catalogs.** `SQLTablePrivileges` / `SQLColumnPrivileges` return
-   empty result sets with the full ODBC schemas. Should Phase 3 query Trino
-   `information_schema.table_privileges` / `column_privileges` per catalog?
+6. **Privilege catalogs.** `SQLTablePrivileges` now queries
+   `<catalog>.information_schema.table_privileges` (current catalog when none
+   is given). `SQLColumnPrivileges` still returns an empty result set because
+   Trino 483 has no `column_privileges` relation. Confirm that is sufficient
+   or whether newer Trino versions should be probed.
 
 7. **Encrypted PEM formats.** Encrypted PKCS#8 with PBEWithSHA1AndDESede is
    tested; PBES2/AES encrypted PKCS#8 produced by OpenSSL 3 is not yet covered

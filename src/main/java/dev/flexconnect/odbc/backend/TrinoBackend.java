@@ -1117,9 +1117,58 @@ public final class TrinoBackend implements SidecarBackend {
     public OperationResponse getTablePrivileges(
             long connectionId, long statementId, String catalog, String schema,
             String table, int maxRows, int maxBytes) {
-        return emptyCatalog(
-            connectionId, statementId, TrinoCatalog.tablePrivilegesSchema(),
-            catalog == null || schema == null || table == null);
+        ConnectionState connection = connections.get(connectionId);
+        if (connection == null || !connection.connected) {
+            return ResponseFactory.failure("08003", "connection not open");
+        }
+        Key key = new Key(connectionId, statementId);
+        StatementState state = statements.computeIfAbsent(key, k -> new StatementState());
+        boolean metadataId = metadataId(state);
+        if (metadataId && (catalog == null || schema == null || table == null)) {
+            return ResponseFactory.failure("HY009", "Invalid use of null pointer");
+        }
+        String catalogArg = metadataId && catalog != null
+            ? catalog.toLowerCase(Locale.ROOT)
+            : catalog;
+        if (catalogArg == null || catalogArg.isEmpty()) {
+            try {
+                catalogArg = connection.jdbc.getCatalog();
+            } catch (SQLException error) {
+                return failure(TrinoSqlStates.from(error));
+            }
+        }
+        catalogStart(state);
+        if (catalogArg == null || catalogArg.isEmpty()) {
+            return ResponseFactory.success(
+                connectionId,
+                ResultProjection.toResult(TrinoCatalog.tablePrivilegesSchema()),
+                ResultProjection.toPage(DataPage.EMPTY));
+        }
+        String sql = "SELECT table_catalog, table_schema, table_name, grantor, grantee, "
+            + "privilege_type, is_grantable FROM " + quoteIdentifier(catalogArg)
+            + ".information_schema.table_privileges WHERE table_schema LIKE ? ESCAPE '\\' "
+            + "AND table_name LIKE ? ESCAPE '\\' ORDER BY table_catalog, table_schema, "
+            + "table_name, privilege_type, grantee";
+        PreparedStatement prepared = null;
+        try {
+            prepared = connection.jdbc.prepareStatement(sql);
+            prepared.setString(1, schema == null ? "%" : pattern(schema, metadataId));
+            prepared.setString(2, table == null ? "%" : pattern(table, metadataId));
+            ResultSet rows;
+            try (CancelWatcher watcher = new CancelWatcher(prepared, cancel)) {
+                rows = prepared.executeQuery();
+            }
+            if (cancel.isCancelled()) {
+                closeQuietly(prepared);
+                return cancelled();
+            }
+            return catalogPage(
+                connectionId, state, TrinoCatalog.tablePrivilegesSchema(), rows, prepared,
+                TrinoCatalog::tablePrivilegeRow, maxRows, maxBytes);
+        } catch (SQLException error) {
+            closeQuietly(prepared);
+            return catalogFailure(error);
+        }
     }
 
     @Override
