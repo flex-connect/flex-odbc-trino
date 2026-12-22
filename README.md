@@ -202,6 +202,12 @@ stripped the DSN), the sidecar falls back to
 FLEX_ODBC_TRINO_DEFAULT_CONNECTION=Server=localhost;Port=8081;Catalog=flex_odbc_test;Schema=dbo;UID=test
 ```
 
+If that variable is unset and the connection string names a `DRIVER` but no
+`DSN` (the Driver Manager can pass only `DRIVER=flex-odbc` for a
+`DRIVER=...;DSN=...;` string), the sidecar uses the only registered DSN for
+that driver that has a `Server`/`Host`. If more than one such DSN exists, set
+`FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string.
+
 Keys present in the application connection string override the fallback. A
 connection string that names its own `Server` ignores the fallback entirely.
 
@@ -296,7 +302,7 @@ run during `mvn verify` when Trino is reachable and skip otherwise.
 | Symptom | Likely cause / fix |
 |---|---|
 | Connect fails with `08001` "connection string is missing Server" | The connection string has no `Server`/`Host`; set it in the DSN or connection string. If the Driver Manager stripped the DSN (for example a `DRIVER=...;DSN=...;` string), set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
-| Power BI reports "no ODBC error information was available" | The Driver Manager can drop the driver's connect diagnostic. Check the sidecar stderr and the DM trace; a `DRIVER=...;DSN=...;` connection string may reach the driver as `DRIVER` only, so set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
+| Power BI reports "no ODBC error information was available" | The Driver Manager can drop the driver's connect diagnostic. Check the sidecar stderr and the DM trace; a `DRIVER=...;DSN=...;` connection string may reach the driver as `DRIVER` only. The sidecar resolves the DSN from the registry or, when only `DRIVER` remains, the single registered DSN for that driver; if multiple DSNs exist, set `FLEX_ODBC_TRINO_DEFAULT_CONNECTION` or use a DSN-only connection string. |
 | Connect fails with `HY000` "integrated and certificate authentication require SSL=true" | Add `SSL=true` (or remove `SSL=false`); both families require TLS. |
 | Connect fails with `HY000` "integrated authentication requires KerberosRemoteServiceName" | Add `KerberosRemoteServiceName` (and keytab/ccache/Kerberos settings) to the connection string. |
 | OAuth2 is rejected with `IM001` | OAuth2 provider metadata is not configured or failed validation (check the sidecar stderr warning); set `FLEX_ODBC_TRINO_OAUTH2_ISSUER`, `..._CLIENT_ID`, `..._SCOPE`. |

@@ -137,6 +137,37 @@ class TrinoConnectionStringTest {
     }
 
     @Test
+    void singleDsnFallbackAppliesWhenDriverManagerStrippedDsn() throws Exception {
+        java.util.Map<String, String> dsn = java.util.Map.of(
+            "Server", "localhost",
+            "Port", "8081",
+            "Catalog", "flex_odbc_test",
+            "Schema", "dbo",
+            "UID", "test");
+        TrinoConnectionString.Config config = TrinoConnectionString.build(
+            "DRIVER={flex-odbc};",
+            null,
+            java.util.Map.of(),
+            name -> java.util.Map.of(),
+            driver -> "flex-odbc".equals(driver) ? dsn : java.util.Map.of());
+        assertEquals(
+            "jdbc:trino://localhost:8081/flex_odbc_test/dbo", config.url());
+        assertEquals("test", config.properties().getProperty("user"));
+
+        // The explicit default connection wins over the single-DSN fallback.
+        config = TrinoConnectionString.build(
+            "DRIVER={flex-odbc};",
+            null,
+            java.util.Map.of(
+                TrinoConnectionString.DEFAULT_CONNECTION_ENV,
+                "Server=default;Port=9090;UID=default-user"),
+            name -> java.util.Map.of(),
+            driver -> dsn);
+        assertEquals("jdbc:trino://default:9090", config.url());
+        assertEquals("default-user", config.properties().getProperty("user"));
+    }
+
+    @Test
     void rejectsSchemaWithoutCatalog() {
         BackendException error = assertThrows(
             BackendException.class,

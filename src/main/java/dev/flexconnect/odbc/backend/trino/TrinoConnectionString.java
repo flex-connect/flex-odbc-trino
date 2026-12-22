@@ -123,27 +123,33 @@ public final class TrinoConnectionString {
     static Config build(
             String connectionString, AuthMaterial auth, Map<String, String> environment)
             throws BackendException {
-        return build(connectionString, auth, environment, TrinoDsn::read);
+        return build(connectionString, auth, environment, TrinoDsn::read,
+            TrinoDsn::findSingleForDriver);
     }
 
-    /** Build with an explicit DSN lookup (test seam). */
+    /** Build with explicit DSN lookups (test seam). */
     static Config build(
             String connectionString,
             AuthMaterial auth,
             Map<String, String> environment,
             java.util.function.Function<String, Map<String, String>> dsnLookup)
             throws BackendException {
+        return build(connectionString, auth, environment, dsnLookup,
+            TrinoDsn::findSingleForDriver);
+    }
+
+    /** Build with explicit DSN and single-DSN lookups (test seam). */
+    static Config build(
+            String connectionString,
+            AuthMaterial auth,
+            Map<String, String> environment,
+            java.util.function.Function<String, Map<String, String>> dsnLookup,
+            java.util.function.Function<String, Map<String, String>> singleDsnLookup)
+            throws BackendException {
         Map<String, String> values = parse(connectionString);
         String dsn = trimToNull(values.get("DSN"));
         if (dsn != null && dsnLookup != null) {
-            Map<String, String> dsnValues = dsnLookup.apply(dsn);
-            if (dsnValues != null) {
-                for (Map.Entry<String, String> entry : dsnValues.entrySet()) {
-                    if (trimToNull(values.get(entry.getKey())) == null) {
-                        values.put(entry.getKey(), entry.getValue());
-                    }
-                }
-            }
+            mergeMissing(values, dsnLookup.apply(dsn));
         }
         if (firstNonEmpty(values.get("Server"), values.get("Host")) == null) {
             String fallback = environment == null
@@ -154,6 +160,13 @@ public final class TrinoConnectionString {
                 for (Map.Entry<String, String> entry : defaults.entrySet()) {
                     values.putIfAbsent(entry.getKey(), entry.getValue());
                 }
+            }
+        }
+        if (firstNonEmpty(values.get("Server"), values.get("Host")) == null
+                && singleDsnLookup != null) {
+            String driver = trimToNull(values.get("DRIVER"));
+            if (driver != null) {
+                mergeMissing(values, singleDsnLookup.apply(driver));
             }
         }
         String host = firstNonEmpty(values.get("Server"), values.get("Host"));
@@ -397,6 +410,18 @@ public final class TrinoConnectionString {
                 throw new BackendException("HY000", "CertificateAuth carries no source");
             default:
                 throw new BackendException("HY000", "auth material carries an unknown kind");
+        }
+    }
+
+    private static void mergeMissing(
+            Map<String, String> values, Map<String, String> extra) {
+        if (extra == null) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : extra.entrySet()) {
+            if (trimToNull(values.get(entry.getKey())) == null) {
+                values.put(entry.getKey(), entry.getValue());
+            }
         }
     }
 

@@ -44,6 +44,62 @@ final class TrinoDsn {
         return values;
     }
 
+    /**
+     * Find the only DSN for {@code driver} that carries a {@code Server} or
+     * {@code Host}. This is the fallback for a Driver Manager call that
+     * stripped the DSN keyword and left only {@code DRIVER=...}; an ambiguous
+     * or absent match yields an empty map.
+     */
+    static Map<String, String> findSingleForDriver(String driver) {
+        Map<String, String> values = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        String wanted = normalizeDriver(driver);
+        if (wanted.isEmpty()) {
+            return values;
+        }
+        Map<String, String> candidates = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String root : new String[] {
+            "HKCU\\SOFTWARE\\ODBC\\ODBC.INI\\ODBC Data Sources",
+            "HKLM\\SOFTWARE\\ODBC\\ODBC.INI\\ODBC Data Sources",
+            "HKCU\\SOFTWARE\\WOW6432Node\\ODBC\\ODBC.INI\\ODBC Data Sources",
+            "HKLM\\SOFTWARE\\WOW6432Node\\ODBC\\ODBC.INI\\ODBC Data Sources",
+        }) {
+            for (Map.Entry<String, String> entry : query(root).entrySet()) {
+                if (!normalizeDriver(entry.getValue()).equalsIgnoreCase(wanted)) {
+                    continue;
+                }
+                Map<String, String> dsnValues = read(entry.getKey());
+                if (firstNonEmpty(dsnValues.get("Server"), dsnValues.get("Host")) != null) {
+                    candidates.put(entry.getKey(), entry.getKey());
+                }
+            }
+        }
+        if (candidates.size() != 1) {
+            return values;
+        }
+        return read(candidates.keySet().iterator().next());
+    }
+
+    private static String normalizeDriver(String driver) {
+        if (driver == null) {
+            return "";
+        }
+        String value = driver.trim();
+        if (value.startsWith("{") && value.endsWith("}") && value.length() >= 2) {
+            value = value.substring(1, value.length() - 1).trim();
+        }
+        return value;
+    }
+
+    private static String firstNonEmpty(String first, String second) {
+        if (first != null && !first.trim().isEmpty()) {
+            return first.trim();
+        }
+        if (second != null && !second.trim().isEmpty()) {
+            return second.trim();
+        }
+        return null;
+    }
+
     private static Map<String, String> query(String key) {
         Map<String, String> values = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Process process = null;
