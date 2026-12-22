@@ -55,10 +55,12 @@ Server=localhost;Port=8444;UID=user;AccessToken=<access_token>;SSL=true;SSLTrust
 ```
 
 `UID` is the Trino JDBC user property; Trino's JWT authenticator takes the
-effective user from the token's `preferred_username` claim. The sidecar's
-`SQLGetInfo(SQL_USER_NAME)` returns the value of `SELECT current_user`, so an
-ODBC client sees `user` for a user-login token and
-`service-account-flex-odbc-trino` for a client-credentials token.
+effective user from the token's `preferred_username` claim. `SELECT
+current_user` returns `user` for a user-login token and
+`service-account-flex-odbc-trino` for a client-credentials token. The sidecar
+answers `SQLGetInfo(SQL_USER_NAME)` from `SELECT current_user`, but host 0.1.1
+does not forward InfoType 47 to the sidecar and returns an empty string; see
+`docs/OPEN_QUESTIONS.md` question 13.
 
 ## Tests
 

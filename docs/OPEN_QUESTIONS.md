@@ -83,3 +83,14 @@ can be changed tomorrow without large rework.
     system store; full host-driven OAuth2 acquisition needs an HTTPS IdP (or a
     trusted test CA in the Windows store). Is HTTPS Keycloak with an imported
     test CA the preferred next step?
+
+13. **`SQLGetInfo(SQL_USER_NAME)` forwarding.** The sidecar now answers
+    InfoType 47 by querying `SELECT current_user`, so a JWT user-login token
+    reports the token's `preferred_username` (for example `user`). Host 0.1.1
+    does not forward InfoType 47 to the sidecar: `info::get_info` only forwards
+    `SQL_DBMS_NAME`/`SQL_DBMS_VER` and otherwise returns the defined-format
+    default (empty string) unless the driver key overrides it or hello
+    advertises a static value. Should the host forward `SQL_USER_NAME` to the
+    sidecar (connection-scoped, like `SQL_TXN_CAPABLE`), or should the sidecar
+    advertise a static value? Dynamic forwarding is required for the
+    authenticated Trino user.
