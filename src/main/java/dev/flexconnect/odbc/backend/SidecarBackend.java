@@ -8,6 +8,7 @@ import dev.flexconnect.odbc.proto.DescribeParamResponse;
 import dev.flexconnect.odbc.proto.EnumerateResponse;
 import dev.flexconnect.odbc.proto.EnumerateScope;
 import dev.flexconnect.odbc.proto.GetInfoResponse;
+import dev.flexconnect.odbc.proto.HelloRequest;
 import dev.flexconnect.odbc.proto.HelloResponse;
 import dev.flexconnect.odbc.proto.OAuth2Auth;
 import dev.flexconnect.odbc.proto.OperationResponse;
@@ -25,6 +26,15 @@ public interface SidecarBackend {
      */
     default HelloResponse hello(String implementation) {
         return ResponseFactory.sampleHello(implementation);
+    }
+
+    /**
+     * The hello reply for a concrete {@link HelloRequest}. Backends that
+     * advertise environment-scoped values in {@code get_info_values} inspect
+     * the request bit; the default ignores the request.
+     */
+    default HelloResponse hello(String implementation, HelloRequest request) {
+        return hello(implementation);
     }
 
     /**
@@ -280,6 +290,20 @@ public interface SidecarBackend {
             String tableType,
             int maxRows);
 
+    /** {@link #getTables} with the page byte budget from the wire request. */
+    default OperationResponse getTables(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String tableType,
+            int maxRows,
+            int maxBytes) {
+        return getTables(
+            connectionId, statementId, catalog, schema, table, tableType, maxRows);
+    }
+
     OperationResponse getColumns(
             long connectionId,
             long statementId,
@@ -289,6 +313,20 @@ public interface SidecarBackend {
             String column,
             int maxRows);
 
+    /** {@link #getColumns} with the page byte budget from the wire request. */
+    default OperationResponse getColumns(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return getColumns(
+            connectionId, statementId, catalog, schema, table, column, maxRows);
+    }
+
     OperationResponse getPrimaryKeys(
             long connectionId,
             long statementId,
@@ -296,6 +334,18 @@ public interface SidecarBackend {
             String schema,
             String table,
             int maxRows);
+
+    /** {@link #getPrimaryKeys} with the page byte budget from the wire request. */
+    default OperationResponse getPrimaryKeys(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int maxRows,
+            int maxBytes) {
+        return getPrimaryKeys(connectionId, statementId, catalog, schema, table, maxRows);
+    }
 
     OperationResponse getStatistics(
             long connectionId,
@@ -306,6 +356,21 @@ public interface SidecarBackend {
             int unique,
             int reserved,
             int maxRows);
+
+    /** {@link #getStatistics} with the page byte budget from the wire request. */
+    default OperationResponse getStatistics(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int unique,
+            int reserved,
+            int maxRows,
+            int maxBytes) {
+        return getStatistics(
+            connectionId, statementId, catalog, schema, table, unique, reserved, maxRows);
+    }
 
     OperationResponse getSpecialColumns(
             long connectionId,
@@ -318,6 +383,23 @@ public interface SidecarBackend {
             int nullable,
             int maxRows);
 
+    /** {@link #getSpecialColumns} with the page byte budget from the wire request. */
+    default OperationResponse getSpecialColumns(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int identifierType,
+            int scope,
+            int nullable,
+            int maxRows,
+            int maxBytes) {
+        return getSpecialColumns(
+            connectionId, statementId, catalog, schema, table, identifierType, scope, nullable,
+            maxRows);
+    }
+
     OperationResponse getProcedures(
             long connectionId,
             long statementId,
@@ -325,6 +407,18 @@ public interface SidecarBackend {
             String schema,
             String proc,
             int maxRows);
+
+    /** {@link #getProcedures} with the page byte budget from the wire request. */
+    default OperationResponse getProcedures(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String proc,
+            int maxRows,
+            int maxBytes) {
+        return getProcedures(connectionId, statementId, catalog, schema, proc, maxRows);
+    }
 
     OperationResponse getProcedureColumns(
             long connectionId,
@@ -335,6 +429,20 @@ public interface SidecarBackend {
             String column,
             int maxRows);
 
+    /** {@link #getProcedureColumns} with the page byte budget from the wire request. */
+    default OperationResponse getProcedureColumns(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String proc,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return getProcedureColumns(
+            connectionId, statementId, catalog, schema, proc, column, maxRows);
+    }
+
     OperationResponse getTablePrivileges(
             long connectionId,
             long statementId,
@@ -342,6 +450,18 @@ public interface SidecarBackend {
             String schema,
             String table,
             int maxRows);
+
+    /** {@link #getTablePrivileges} with the page byte budget from the wire request. */
+    default OperationResponse getTablePrivileges(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int maxRows,
+            int maxBytes) {
+        return getTablePrivileges(connectionId, statementId, catalog, schema, table, maxRows);
+    }
 
     OperationResponse getColumnPrivileges(
             long connectionId,
@@ -351,6 +471,20 @@ public interface SidecarBackend {
             String table,
             String column,
             int maxRows);
+
+    /** {@link #getColumnPrivileges} with the page byte budget from the wire request. */
+    default OperationResponse getColumnPrivileges(
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return getColumnPrivileges(
+            connectionId, statementId, catalog, schema, table, column, maxRows);
+    }
 
     OperationResponse getForeignKeys(
             long connectionId,
@@ -362,6 +496,23 @@ public interface SidecarBackend {
             String fkSchema,
             String fkTable,
             int maxRows);
+
+    /** {@link #getForeignKeys} with the page byte budget from the wire request. */
+    default OperationResponse getForeignKeys(
+            long connectionId,
+            long statementId,
+            String pkCatalog,
+            String pkSchema,
+            String pkTable,
+            String fkCatalog,
+            String fkSchema,
+            String fkTable,
+            int maxRows,
+            int maxBytes) {
+        return getForeignKeys(
+            connectionId, statementId, pkCatalog, pkSchema, pkTable,
+            fkCatalog, fkSchema, fkTable, maxRows);
+    }
 
     GetInfoResponse getInfo(long connectionId, int infoType);
 

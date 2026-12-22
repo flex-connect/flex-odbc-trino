@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Time;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,7 +40,9 @@ public final class TrinoParameters {
                 }
                 Cell cell = parameter.getValue();
                 if (cell.getNull() || !cell.hasValue()) {
-                    statement.setNull(number, jdbcType(parameter.getSqlType()));
+                    // Trino JDBC rejects setNull with Types.OTHER; an untyped
+                    // null parameter works for every target type.
+                    statement.setObject(number, null);
                     continue;
                 }
                 bindValue(statement, number, parameter.getSqlType(), cell.getValue());
@@ -74,13 +75,16 @@ public final class TrinoParameters {
                 statement.setObject(number, LocalDate.of(
                     value.getDate().getYear(),
                     value.getDate().getMonth(),
-                    value.getDate().getDay()));
+                    value.getDate().getDay()), Types.DATE);
                 return;
             case TIME:
-                statement.setTime(number, Time.valueOf(LocalTime.of(
+                // Typed setObject reaches Trino's LocalTime formatter and keeps
+                // the full nanosecond precision; setTime truncates to seconds.
+                statement.setObject(number, LocalTime.of(
                     value.getTime().getHour(),
                     value.getTime().getMinute(),
-                    value.getTime().getSecond())));
+                    value.getTime().getSecond(),
+                    value.getTime().getNanosecond()), Types.TIME);
                 return;
             case TIMESTAMP:
                 statement.setObject(number, LocalDateTime.of(
@@ -90,14 +94,14 @@ public final class TrinoParameters {
                     value.getTimestamp().getHour(),
                     value.getTimestamp().getMinute(),
                     value.getTimestamp().getSecond(),
-                    value.getTimestamp().getNanosecond()));
+                    value.getTimestamp().getNanosecond()), Types.TIMESTAMP);
                 return;
             case BINARY:
                 statement.setBytes(number, value.getBinary().toByteArray());
                 return;
             case KIND_NOT_SET:
             default:
-                statement.setNull(number, jdbcType(sqlType));
+                statement.setObject(number, null);
         }
     }
 
@@ -118,10 +122,12 @@ public final class TrinoParameters {
                 statement.setInt(number, (int) value);
                 return;
             case -6:
+                // ODBC SQL_TINYINT is unsigned 0..255; Trino TINYINT is signed,
+                // so bind a SMALLINT literal and let Trino coerce/validate it.
                 if (value < 0 || value > 255) {
                     throw new BackendException("22003", "tinyint parameter out of range: " + value);
                 }
-                statement.setByte(number, (byte) value);
+                statement.setShort(number, (short) value);
                 return;
             default:
                 statement.setLong(number, value);

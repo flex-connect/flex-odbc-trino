@@ -6,6 +6,7 @@ import dev.flexconnect.odbc.proto.AuthConfigResponse;
 import dev.flexconnect.odbc.proto.AuthMethod;
 import dev.flexconnect.odbc.proto.Cell;
 import dev.flexconnect.odbc.proto.GetInfoResponse;
+import dev.flexconnect.odbc.proto.HelloRequest;
 import dev.flexconnect.odbc.proto.HelloResponse;
 import dev.flexconnect.odbc.proto.OperationResponse;
 import dev.flexconnect.odbc.proto.Parameter;
@@ -238,11 +239,22 @@ class TrinoBackendTest {
         assertFalse(hello.getSupportsAuthRefresh());
         assertFalse(hello.getSupportsIntegratedAuth());
         assertFalse(hello.getSupportsCertificateAuth());
-        assertFalse(hello.getSupportsEnumeration());
+        assertTrue(hello.getSupportsEnumeration());
         assertFalse(hello.getSupportsRawSql());
-        assertFalse(hello.getSupportsTypeInfo());
+        assertTrue(hello.getSupportsTypeInfo());
         assertTrue(hello.getSupportsTxnCapable());
-        assertFalse(hello.getSupportsGetInfoAdvertisement());
+        assertTrue(hello.getSupportsGetInfoAdvertisement());
+        assertEquals(0, hello.getGetInfoValuesCount());
+    }
+
+    @Test
+    void helloAdvertisesGetInfoValuesOnlyWhenRequested() {
+        HelloRequest requested = HelloRequest.newBuilder()
+            .setSupportsGetInfoAdvertisement(true)
+            .build();
+        HelloResponse hello = backend(new FakeDb()).hello("flex-odbc-trino-sidecar", requested);
+        assertTrue(hello.getSupportsGetInfoAdvertisement());
+        assertEquals(61, hello.getGetInfoValuesCount());
     }
 
     @Test

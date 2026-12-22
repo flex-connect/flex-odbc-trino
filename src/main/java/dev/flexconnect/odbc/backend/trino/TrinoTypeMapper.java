@@ -242,7 +242,12 @@ public final class TrinoTypeMapper {
         };
     }
 
-    private static Shape shape(int jdbcType, String typeName, int precision, int scale) {
+    /**
+     * Map JDBC type metadata to the ODBC type code, column size, and decimal
+     * digits. Exposed for the catalog functions, which carry JDBC-shaped
+     * metadata in {@code system.jdbc.columns}.
+     */
+    public static Shape shape(int jdbcType, String typeName, int precision, int scale) {
         switch (jdbcType) {
             case Types.BOOLEAN:
             case Types.BIT:
@@ -404,6 +409,33 @@ public final class TrinoTypeMapper {
         return value == null ? "" : value;
     }
 
-    private record Shape(int typeCode, long columnSize, int decimalDigits) {
+    /**
+     * The ODBC-standard {@code TYPE_NAME} for a type code. This is the name
+     * SQLColumns and SQLGetTypeInfo report so applications can match the two
+     * catalogs; the Trino-native name rides {@code ColumnDetail.type_name}.
+     */
+    public static String odbcTypeName(int typeCode) {
+        return switch (typeCode) {
+            case -7 -> "bit";
+            case 5 -> "smallint";
+            case 4 -> "integer";
+            case -5 -> "bigint";
+            case 7 -> "real";
+            case 8 -> "double precision";
+            case 3 -> "decimal";
+            case 1 -> "char";
+            case 12 -> "varchar";
+            case -1 -> "longvarchar";
+            case -3 -> "varbinary";
+            case -4 -> "longvarbinary";
+            case 9, 91 -> "date";
+            case 10, 92 -> "time";
+            case 11, 93 -> "timestamp";
+            default -> "";
+        };
+    }
+
+    /** The ODBC shape derived from JDBC type metadata. */
+    public record Shape(int typeCode, long columnSize, int decimalDigits) {
     }
 }

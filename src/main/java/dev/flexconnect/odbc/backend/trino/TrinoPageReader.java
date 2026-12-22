@@ -7,7 +7,6 @@ import dev.flexconnect.odbc.model.DataCell;
 import dev.flexconnect.odbc.model.DataPage;
 import dev.flexconnect.odbc.model.DataRow;
 import dev.flexconnect.odbc.model.ResultSchema;
-import dev.flexconnect.odbc.view.ResultProjection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -19,12 +18,7 @@ import java.util.List;
  * {@code max_rows} and {@code max_bytes}, keeps a one-row lookahead for
  * {@code has_more}, and observes the cancel token between rows.
  */
-public final class TrinoPageReader implements AutoCloseable {
-    private static final int DEFAULT_PAGE_ROWS = 500;
-    private static final int MAX_PAGE_ROWS = 10_000;
-    private static final int PAGE_OVERHEAD_BYTES = 32;
-    private static final int ROW_OVERHEAD_BYTES = 8;
-
+public final class TrinoPageReader implements TrinoPageSource {
     private final ResultSet rows;
     private final Statement statement;
     private final ResultSchema schema;
@@ -39,6 +33,7 @@ public final class TrinoPageReader implements AutoCloseable {
     }
 
     /** The result descriptor this reader serves. */
+    @Override
     public ResultSchema schema() {
         return schema;
     }
@@ -52,9 +47,9 @@ public final class TrinoPageReader implements AutoCloseable {
         if (closed || exhausted) {
             return DataPage.EMPTY;
         }
-        int limit = maxRows <= 0 ? DEFAULT_PAGE_ROWS : Math.min(maxRows, MAX_PAGE_ROWS);
+        int limit = TrinoPaging.pageLimit(maxRows);
         List<DataRow> page = new ArrayList<>();
-        long bytes = PAGE_OVERHEAD_BYTES;
+        long bytes = TrinoPaging.PAGE_OVERHEAD_BYTES;
         boolean hasMore = false;
         try {
             while (page.size() < limit) {
@@ -71,7 +66,7 @@ public final class TrinoPageReader implements AutoCloseable {
                 } else {
                     row = readRow();
                 }
-                long rowBytes = encodedRowSize(row);
+                long rowBytes = TrinoPaging.encodedRowSize(row);
                 if (!page.isEmpty() && maxBytes > 0 && bytes + rowBytes > maxBytes) {
                     pending = row;
                     hasMore = true;
@@ -107,10 +102,6 @@ public final class TrinoPageReader implements AutoCloseable {
             cells.add(TrinoTypeMapper.toCell(columns.get(index), rows, index + 1));
         }
         return new DataRow(cells);
-    }
-
-    private static long encodedRowSize(DataRow row) {
-        return ResultProjection.toRow(row, 0).getSerializedSize() + ROW_OVERHEAD_BYTES;
     }
 
     @Override

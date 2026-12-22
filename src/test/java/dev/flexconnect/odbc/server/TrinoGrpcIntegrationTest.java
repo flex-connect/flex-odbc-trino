@@ -105,6 +105,10 @@ class TrinoGrpcIntegrationTest {
             assertTrue(hello.getHello().getSupportsAuthMaterial());
             assertTrue(hello.getHello().getSupportsAuthConfig());
             assertTrue(hello.getHello().getSupportsWideDecimal());
+            assertTrue(hello.getHello().getSupportsEnumeration());
+            assertTrue(hello.getHello().getSupportsTypeInfo());
+            assertTrue(hello.getHello().getSupportsGetInfoAdvertisement());
+            assertTrue(hello.getHello().getSupportsTxnCapable());
             assertFalse(hello.getHello().getSupportsStaticCursor());
             assertFalse(hello.getHello().getSupportsSetPos());
 

@@ -155,6 +155,20 @@ public final class StatementHandler {
             connectionId, statementId, catalog, schema, table, tableType, maxRows);
     }
 
+    public static OperationResponse getTables(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String tableType,
+            int maxRows,
+            int maxBytes) {
+        return backend.getTables(
+            connectionId, statementId, catalog, schema, table, tableType, maxRows, maxBytes);
+    }
+
     public static OperationResponse getColumns(
             SidecarBackend backend,
             long connectionId,
@@ -166,6 +180,20 @@ public final class StatementHandler {
             int maxRows) {
         return backend.getColumns(
             connectionId, statementId, catalog, schema, table, column, maxRows);
+    }
+
+    public static OperationResponse getColumns(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return backend.getColumns(
+            connectionId, statementId, catalog, schema, table, column, maxRows, maxBytes);
     }
 
     public static OperationResponse getPrimaryKeys(
@@ -180,6 +208,19 @@ public final class StatementHandler {
             connectionId, statementId, catalog, schema, table, maxRows);
     }
 
+    public static OperationResponse getPrimaryKeys(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int maxRows,
+            int maxBytes) {
+        return backend.getPrimaryKeys(
+            connectionId, statementId, catalog, schema, table, maxRows, maxBytes);
+    }
+
     public static OperationResponse getStatistics(
             SidecarBackend backend,
             long connectionId,
@@ -192,6 +233,22 @@ public final class StatementHandler {
             int maxRows) {
         return backend.getStatistics(
             connectionId, statementId, catalog, schema, table, unique, reserved, maxRows);
+    }
+
+    public static OperationResponse getStatistics(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int unique,
+            int reserved,
+            int maxRows,
+            int maxBytes) {
+        return backend.getStatistics(
+            connectionId, statementId, catalog, schema, table, unique, reserved, maxRows,
+            maxBytes);
     }
 
     public static OperationResponse getSpecialColumns(
@@ -210,6 +267,23 @@ public final class StatementHandler {
             maxRows);
     }
 
+    public static OperationResponse getSpecialColumns(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int identifierType,
+            int scope,
+            int nullable,
+            int maxRows,
+            int maxBytes) {
+        return backend.getSpecialColumns(
+            connectionId, statementId, catalog, schema, table, identifierType, scope, nullable,
+            maxRows, maxBytes);
+    }
+
     public static OperationResponse getProcedures(
             SidecarBackend backend,
             long connectionId,
@@ -222,6 +296,19 @@ public final class StatementHandler {
             connectionId, statementId, catalog, schema, proc, maxRows);
     }
 
+    public static OperationResponse getProcedures(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String proc,
+            int maxRows,
+            int maxBytes) {
+        return backend.getProcedures(
+            connectionId, statementId, catalog, schema, proc, maxRows, maxBytes);
+    }
+
     public static OperationResponse getTablePrivileges(
             SidecarBackend backend,
             long connectionId,
@@ -232,6 +319,19 @@ public final class StatementHandler {
             int maxRows) {
         return backend.getTablePrivileges(
             connectionId, statementId, catalog, schema, table, maxRows);
+    }
+
+    public static OperationResponse getTablePrivileges(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            int maxRows,
+            int maxBytes) {
+        return backend.getTablePrivileges(
+            connectionId, statementId, catalog, schema, table, maxRows, maxBytes);
     }
 
     public static OperationResponse getColumnPrivileges(
@@ -247,6 +347,20 @@ public final class StatementHandler {
             connectionId, statementId, catalog, schema, table, column, maxRows);
     }
 
+    public static OperationResponse getColumnPrivileges(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String table,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return backend.getColumnPrivileges(
+            connectionId, statementId, catalog, schema, table, column, maxRows, maxBytes);
+    }
+
     public static OperationResponse getProcedureColumns(
             SidecarBackend backend,
             long connectionId,
@@ -258,6 +372,20 @@ public final class StatementHandler {
             int maxRows) {
         return backend.getProcedureColumns(
             connectionId, statementId, catalog, schema, proc, column, maxRows);
+    }
+
+    public static OperationResponse getProcedureColumns(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String catalog,
+            String schema,
+            String proc,
+            String column,
+            int maxRows,
+            int maxBytes) {
+        return backend.getProcedureColumns(
+            connectionId, statementId, catalog, schema, proc, column, maxRows, maxBytes);
     }
 
     public static OperationResponse getForeignKeys(
@@ -274,6 +402,23 @@ public final class StatementHandler {
         return backend.getForeignKeys(
             connectionId, statementId, pkCatalog, pkSchema, pkTable,
             fkCatalog, fkSchema, fkTable, maxRows);
+    }
+
+    public static OperationResponse getForeignKeys(
+            SidecarBackend backend,
+            long connectionId,
+            long statementId,
+            String pkCatalog,
+            String pkSchema,
+            String pkTable,
+            String fkCatalog,
+            String fkSchema,
+            String fkTable,
+            int maxRows,
+            int maxBytes) {
+        return backend.getForeignKeys(
+            connectionId, statementId, pkCatalog, pkSchema, pkTable,
+            fkCatalog, fkSchema, fkTable, maxRows, maxBytes);
     }
 
     public static OperationResponse freeStmt(

@@ -1,9 +1,11 @@
 # Implementation plan: flex-odbc-trino
 
-Status: **phase 1 implemented** (Trino connection and query path); phase 2
-(catalog functions, `describe_param`, type info, enumeration, `get_info`
-advertisement) is next. Revised after the first plan review; see §9 for the
-review findings that changed this plan.
+Status: **phase 2 implemented** (prepared statements and parameters,
+`describe_param`, catalog functions, `SQLGetTypeInfo`, `SQLGetInfo`
+advertisement, enumeration, attributes, multi-statement batches, and
+`{escape}` handling); phase 3 (auth extensions, cursors, hardening) is next.
+Revised after the first plan review; see §9 for the review findings that
+changed this plan.
 
 ## 1. Goal and scope
 
@@ -392,9 +394,9 @@ after a session exists (the host owns transport SQLSTATEs).
   output parameters; do not advertise `supports_output_parameters`).
   Parameter-count mismatch maps to `07002`.
 - Multi-statement batches: Trino JDBC rejects multiple statements in one
-  execute. Phase 2 splits at top-level semicolons and executes sequentially,
-  keeping remaining results for `more_results` (reuse the sample's
-  `splitStatements`/batch logic). Phase 1: single statement.
+  execute. The backend splits at top-level semicolons, slices and renumbers
+  the bound parameters per statement, executes sequentially, and keeps the
+  remaining results for `more_results`. Implemented.
 - `set_pos`: Trino result sets are read-only; advertise
   `supports_set_pos=false` and answer `HYC00`.
 - Static cursor/bookmarks: phase 1 advertise false (forward-only). Phase 3
@@ -427,12 +429,11 @@ Plan:
   Trino has no PK/FK/index metadata. Return empty result sets with the full
   ODBC column schema (an absent `Result` on a catalog call is `HY000`), so
   tools proceed.
-- `SQLProcedures`, `SQLProcedureColumns`: Trino JDBC returns empty; return
-  empty result sets with the 8/19 ODBC columns (phase 2 can query
-  `system.jdbc.procedures`/`procedure_columns` if Trino exposes procedures).
-- `SQLTablePrivileges`, `SQLColumnPrivileges`: phase 1 empty result sets;
-  phase 2 query `information_schema.table_privileges`/`column_privileges`
-  per catalog if needed.
+- `SQLProcedures`, `SQLProcedureColumns`: Trino has no procedures; return
+  empty result sets with the 8/19 ODBC columns.
+- `SQLTablePrivileges`, `SQLColumnPrivileges`: return empty result sets with
+  the 7/8 ODBC columns; querying `information_schema` privileges per catalog
+  is optional later work (phase 3 if needed).
 - Catalog replies report `first_row`/`row_count` and stream from the JDBC
   `ResultSet` page by page (do not materialize the whole result through
   `CatalogPageProvider`).
@@ -474,11 +475,43 @@ Plan:
   Advertise `supports_get_info_advertisement=true` with the environment-scoped
   capability values allowed by ADR 0028 (the 61 advertisable InfoTypes minus
   the four host-owned ones: `SQL_MAX_IDENTIFIER_LEN`, `SQL_MAX_STATEMENT_LEN`,
-  `SQL_SQL_CONFORMANCE`, `SQL_ODBC_INTERFACE_CONFORMANCE`). Phase 2.
+  `SQL_SQL_CONFORMANCE`, `SQL_ODBC_INTERFACE_CONFORMANCE`). Implemented in
+  `TrinoGetInfo`: the 61 values match the host's ANSI-sidecar defaults except
+  `SQL_TIMEDATE_FUNCTIONS` (no `DAYOFMONTH`/`TIMESTAMPADD`/`TIMESTAMPDIFF`,
+  which the host's ANSI profile passes through and Trino does not accept) and
+  `SQL_TIMEDATE_ADD_INTERVALS`/`DIFF_INTERVALS` (0). Values ride
+  `HelloResponse.get_info_values` only when `HelloRequest.
+  supports_get_info_advertisement` is true.
 - `enumerate`: advertise `supports_enumeration=true`; `DATABASES` →
   `SHOW CATALOGS` (or `getCatalogs`), `SCHEMAS` → `SHOW SCHEMAS FROM
   <catalog>` when a catalog is set (empty when none). Unique,
   case-insensitive ascending, capped at `max_items`, `truncated` set.
+  Implemented with the catalog identifier double-quoted.
+- **Phase 2 implementation notes.** `SQLTables`/`SQLColumns` stream from
+  `DatabaseMetaData.getTables`/`getColumns` through `TrinoCatalogReader`
+  (bounded pages, `max_rows`/`max_bytes`). Catalog replies report `first_row`
+  on every page; because the JDBC result set streams, `row_count` is 0
+  (unknown) on intermediate pages and the exact total on the final page.
+  `SQLTables` handles `SQL_ALL_CATALOGS`, `SQL_ALL_SCHEMAS`,
+  `SQL_ALL_TABLE_TYPES`, and the Power BI empty-schema/empty-table schema
+  enumeration; `SQLColumns` reuses `TrinoTypeMapper.shape` and the
+  ODBC-standard `TYPE_NAME`s. `SQLGetTypeInfo` publishes 15 ODBC-standard rows
+  (ODBC 3.x datetime codes 91/92/93; ODBC 2.x 9/10/11 from
+  `SQL_ATTR_ODBC_VERSION`) and returns `HY004` for an invalid `DataType`.
+  `SQL_ATTR_METADATA_ID` is implemented per statement (0/1; other values
+  `HY024`): `SQL_TRUE` treats name arguments as case-insensitive identifiers
+  (folded to lower case, LIKE metacharacters escaped) and returns `HY009` for
+  a null catalog/schema/table/column argument; connection-scope
+  `SQL_ATTR_METADATA_ID` stays `HYC00`. `SQL_ATTR_CURRENT_CATALOG` get returns
+  an empty string when unset; `SQL_ATTR_ACCESS_MODE` forwards to
+  `Connection.setReadOnly`. Multi-statement batches split at top-level
+  semicolons, slice and renumber parameters per statement, and serve the
+  remaining statements through `moreResults`; `{escape 'c'}` rewrites to an
+  ANSI `ESCAPE 'c'` clause and `{call}`/`{? = call}`/`{guid}` are `HYC00`.
+  Parameter binding preserves full `TIME`/`TIMESTAMP` nanoseconds through
+  typed `setObject`, binds `SQL_TINYINT` as a `SMALLINT` literal (ODBC tinyint
+  is unsigned), binds nulls with untyped `setObject(null)`, and rejects
+  count mismatches with `07002`.
 
 ### 3.9 Attributes
 
@@ -499,8 +532,8 @@ ones:
 - Statement: `SQL_ATTR_NOSCAN`, `SQL_ATTR_MAX_LENGTH`, `SQL_ATTR_ASYNC_ENABLE`,
   `SQL_ATTR_KEYSET_SIZE`, `SQL_ATTR_SIMULATE_CURSOR`, `SQL_ATTR_USE_BOOKMARKS`,
   `SQL_ATTR_ENABLE_AUTO_IPD`, the parameter-array group, `SQL_ATTR_METADATA_ID`
-  (implement or `HYC00`). `SQL_ATTR_MAX_ROWS` and `SQL_ATTR_QUERY_TIMEOUT`
-  are host-owned.
+  (implemented: 0/1; other values `HY024`). `SQL_ATTR_MAX_ROWS` and
+  `SQL_ATTR_QUERY_TIMEOUT` are host-owned.
 - `SQL_TXN_CAPABLE` = `SQL_TC_NONE`; `supports_txn_capable=false`. Do not
   advertise a non-`SQL_TC_NONE` value until the host forwards transaction
   control.
@@ -540,12 +573,12 @@ ones:
 | `supports_auth_refresh` | false | Trino JDBC token is fixed at connect |
 | `supports_integrated_auth` | false | phase 3 Kerberos |
 | `supports_certificate_auth` | false | phase 3 client cert |
-| `supports_enumeration` | false → true in phase 2 | catalogs/schemas |
+| `supports_enumeration` | true (phase 2) | catalogs/schemas |
 | `supports_wide_decimal` | true | `unscaled_be` |
 | `supports_raw_sql` | false | host `ansi` profile |
-| `supports_type_info` | false → true in phase 2 | after the router case exists |
-| `supports_txn_capable` | false | host default |
-| `supports_get_info_advertisement` | false → true in phase 2 | ADR 0028 |
+| `supports_type_info` | true (phase 2) | 15-row Trino type catalog |
+| `supports_txn_capable` | true | `SQL_TC_NONE` |
+| `supports_get_info_advertisement` | true (phase 2) | 61 ADR 0028 values |
 
 Advertise a capability only when the behavior is implemented. Decide whether
 to declare gaps in `unimplemented_functions` or run strict.
@@ -591,24 +624,34 @@ Exit criteria: `mvn verify` green; a real Trino query returns correct typed
 rows through the sidecar; harness lifecycle passes; `--queries` passes
 against the seeded Trino memory catalog (or documented Trino baseline).
 
-### Phase 2 — prepared statements, parameters, catalog, info
+### Phase 2 — prepared statements, parameters, catalog, info (done)
 
 - Real `PreparedStatement` binding for all parameter types; `describe_param`
-  via `getParameterMetaData()` (spike first; fallback `HYC00`); `07002` on
-  count mismatch.
+  via `getParameterMetaData()`; `07002` on count mismatch. Implemented.
 - Catalog functions (`SQLTables`, `SQLColumns`, `SQLProcedures`,
   `SQLProcedureColumns`, empty-result PK/FK/statistics/special/privileges)
   with full ODBC column schemas, streaming pages, `first_row`/`row_count`,
-  and filter semantics (`SQL_ATTR_METADATA_ID`).
-- `SQLGetTypeInfo` Trino type catalog (add the router case first);
-  `SQLGetInfo` DBMS values and `get_info_values` advertisement; `enumerate`
-  catalogs/schemas.
+  and filter semantics (`SQL_ATTR_METADATA_ID`). Implemented.
+- `SQLGetTypeInfo` Trino type catalog; `SQLGetInfo` DBMS values and
+  `get_info_values` advertisement; `enumerate` catalogs/schemas. Implemented.
 - Connection/statement attributes (catalog, metadata id); multi-statement
-  batches; `{escape}` handling.
+  batches; `{escape}` handling. Implemented.
 
 Exit criteria: catalog/info/type-info/enumeration tests pass against real
-Trino; harness `--replay` scenarios that apply to Trino pass (document
-SQL Server-specific gaps).
+Trino (JUnit integration tests cover all of these against Trino 483);
+harness `--replay` scenarios that apply to Trino pass (document SQL
+Server-specific gaps). **Harness status:** the prebuilt harness still uses
+fixed connection strings (`DSN=mock;...`, `DSN=queries;`, `DSN=parameters;`,
+`DSN=replay;`) and pins `FLEX_ODBC_ODBCINI_ROOT` to an empty scratch root, so
+the sidecar receives no `Server`/`Port` and the harness tiers cannot connect
+to Trino until the configurable-connection-string harness change in
+`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5 lands. The query/parameter
+baselines are SQL Server captures (type codes and T-SQL syntax), so only the
+portable subset will apply; document those gaps when the harness change is
+available. The live Trino integration tests (`TrinoIntegrationTest`,
+`TrinoGrpcIntegrationTest`) cover the same catalog/info/type-info/enumeration
+surface in the meantime, and the harness DLL (`flex-odbc-dev/
+flex_odbc_test.dll`) remains the host for direct no-DM debugging.
 
 ### Phase 3 — auth extensions, cursors, hardening
 
@@ -830,3 +873,19 @@ Resolved with the user:
 9. **`TIME`/`TIMESTAMP WITH TIME ZONE`**: convert to local time and report
    `SQL_TYPE_TIME`/`SQL_TYPE_TIMESTAMP`; the host's `SQL_C_CHAR` conversion
    yields ISO text without offset (the wire has no timezone field).
+10. **Phase 2 parameters**: bind `TIME`/`TIMESTAMP` with typed `setObject`
+    (`Types.TIME`/`Types.TIMESTAMP`) to keep nanoseconds; bind
+    `SQL_TINYINT` as a `SMALLINT` literal because ODBC tinyint is unsigned
+    while Trino's is signed; bind nulls with untyped `setObject(null)`
+    (Trino rejects `setNull(..., Types.OTHER)`).
+11. **`SQL_ATTR_METADATA_ID`**: statement-scoped (0/1; `HY024` otherwise,
+    `HY009` for null name arguments under `SQL_TRUE`); connection-scoped
+    stays `HYC00`.
+12. **Catalog `row_count`**: streaming catalog pages report `first_row`
+    always and `row_count` as the exact total on the final page (0/unknown on
+    intermediate pages).
+13. **`SQLGetTypeInfo` rows**: 15 ODBC-standard types (`bit`, `smallint`,
+    `integer`, `bigint`, `real`, `double precision`, `decimal`, `char`,
+    `varchar`, `longvarchar`, `varbinary`, `longvarbinary`, `date`, `time`,
+    `timestamp`) with Trino names in `LOCAL_TYPE_NAME`; datetime codes follow
+    the effective `SQL_ATTR_ODBC_VERSION`.

@@ -124,6 +124,11 @@ final class FakeJdbc {
                 lastNull[0] = value == null;
                 return value == null ? 0L : ((Number) value).longValue();
             })
+            .on("getInt", (proxy, args) -> {
+                Object value = rows.get(index[0])[(int) args[0] - 1];
+                lastNull[0] = value == null;
+                return value == null ? 0 : ((Number) value).intValue();
+            })
             .on("getDouble", (proxy, args) -> {
                 Object value = rows.get(index[0])[(int) args[0] - 1];
                 lastNull[0] = value == null;

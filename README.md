@@ -25,22 +25,23 @@ the implementation plan and current status.
 
 ## Status
 
-Phase 1 (Trino connection and query path) is implemented: Trino JDBC connect
-(anonymous, basic, uid-only, bearer/OAuth2 access token), direct and prepared
-execution with real JDBC parameter binding, typed results with `ColumnDetail`,
+Phase 1 (Trino connection and query path) and phase 2 (prepared statements,
+parameters, catalog, info) are implemented: Trino JDBC connect (anonymous,
+basic, uid-only, bearer/OAuth2 access token), direct and prepared execution
+with real JDBC parameter binding, typed results with `ColumnDetail`,
 `max_rows`/`max_bytes` paging, cancellation, per-call timeout, SQLSTATE
-mapping, `SQLGetInfo`, and connection/statement attributes. The JUnit suite
-(including live Trino 483 integration tests when reachable) and the ODBC
-Driver Manager tool (`tests/odbc-it`) pass.
+mapping, `SQLDescribeParam`, `SQLTables`/`SQLColumns` (streaming pages),
+empty PK/FK/statistics/special/procedures/privileges catalogs,
+`SQLGetTypeInfo` (15-row ODBC-standard Trino type catalog),
+`SQLGetInfo` values and the 61-value hello advertisement, catalog/schema
+enumeration, statement `SQL_ATTR_METADATA_ID`, connection catalog/access-mode
+attributes, multi-statement batches, and `{escape}` handling. The JUnit suite
+(including live Trino 483 integration tests when reachable) passes.
 
-Not yet implemented (phase 2+): catalog functions (`SQLTables`, `SQLColumns`,
-`SQLPrimaryKeys`, `SQLForeignKeys`, `SQLStatistics`, `SQLSpecialColumns`,
-`SQLProcedures`, `SQLProcedureColumns`, `SQLTablePrivileges`,
-`SQLColumnPrivileges`), `SQLGetTypeInfo` (the host's 18-row fallback is used),
-`SQLDescribeParam`, enumeration, `SQLGetInfo` advertisement, static
-cursors/bookmarks/`SQLSetPos`, output parameters, multi-statement batches,
-OAuth2 provider metadata, Kerberos/integrated and certificate auth, and
-transactions (autocommit ON only). See `docs/PLAN.md` for the phases.
+Not yet implemented (phase 3+): static cursors/bookmarks/`SQLSetPos`, output
+parameters, OAuth2 provider metadata, Kerberos/integrated and certificate
+auth, and transactions (autocommit ON only). See `docs/PLAN.md` for the
+phases.
 
 ## Build
 
@@ -155,6 +156,14 @@ Use the bundled `flex_odbc_test.dll` for `--dll` + `--sidecar` runs; the
 MSI-installed release `flex_odbc.dll` is for `--dm` runs. The dev bundle's
 `test-data/` is the single fixture source for the harness and the inherited
 H2 tests (`FLEX_ODBC_TEST_DATA` overrides it); there is no local copy.
+
+Note: the prebuilt harness still uses fixed DSNs (`DSN=mock;...`,
+`DSN=queries;`, `DSN=parameters;`, `DSN=replay;`) and an empty scratch
+`FLEX_ODBC_ODBCINI_ROOT`, so it has no Trino `Server`/`Port` to connect with
+until the configurable-connection-string harness change in
+`docs/FLEX_ODBC_DEV_BUNDLE_REQUIREMENTS.md` §5 lands. The live Trino JUnit
+integration tests cover the same catalog/info/type-info/enumeration surface
+in the meantime.
 
 ### ODBC integration test tool
 
