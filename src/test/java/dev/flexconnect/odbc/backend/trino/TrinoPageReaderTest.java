@@ -80,4 +80,35 @@ class TrinoPageReaderTest {
         assertEquals(DataPage.EMPTY, reader.nextPage(2, 0, CancelToken.never()));
         reader.close();
     }
+
+    @Test
+    void rowLargerThanMaxBytesIsStillOneRowPage() throws Exception {
+        ResultSetMetaData meta = meta();
+        ResultSchema schema = TrinoTypeMapper.schema(meta);
+        List<Object[]> data = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            data.add(new Object[] {"x".repeat(500)});
+        }
+        TrinoPageReader reader = new TrinoPageReader(
+            FakeJdbc.resultSet(meta, data), null, schema);
+        DataPage first = reader.nextPage(10, 50, CancelToken.never());
+        assertEquals(1, first.rows().size());
+        assertTrue(first.hasMore());
+        DataPage second = reader.nextPage(10, 50, CancelToken.never());
+        assertEquals(1, second.rows().size());
+        assertFalse(second.hasMore());
+        reader.close();
+    }
+
+    @Test
+    void cancelBetweenPagesReturnsNull() throws Exception {
+        ResultSchema schema = TrinoTypeMapper.schema(meta());
+        TrinoPageReader reader = new TrinoPageReader(rows(4), null, schema);
+        boolean[] cancelled = {false};
+        DataPage first = reader.nextPage(2, 0, () -> cancelled[0]);
+        assertEquals(2, first.rows().size());
+        cancelled[0] = true;
+        assertNull(reader.nextPage(2, 0, () -> cancelled[0]));
+        reader.close();
+    }
 }
